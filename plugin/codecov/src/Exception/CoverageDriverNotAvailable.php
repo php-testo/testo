@@ -11,10 +11,13 @@ namespace Testo\Codecov\Exception;
  */
 final class CoverageDriverNotAvailable extends \RuntimeException
 {
-    public function __construct()
+    /**
+     * @param non-empty-string|null $reason Why a loaded extension cannot collect, replacing the default message.
+     */
+    public function __construct(?string $reason = null)
     {
         parent::__construct(
-            'No code coverage driver available. Install the PCOV or XDebug extension.',
+            $reason ?? 'No code coverage driver available. Install the turbocov, PCOV or XDebug extension.',
         );
     }
 }

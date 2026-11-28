@@ -38,7 +38,7 @@ Before running any command — for read-only immediately, for the improve path o
 php -r "echo PHP_BINARY;"     # e.g. C:\php\php.exe or /usr/bin/php
 ```
 
-`PHP_BINARY` is the exact interpreter currently running — using it guarantees subagents collect coverage with the same PHP (same Xdebug/PCOV). Carry this `<php>` value into every command below, and pass it to each subagent as `{{PHP}}` (Phase 4).
+`PHP_BINARY` is the exact interpreter currently running — using it guarantees subagents collect coverage with the same PHP (same coverage driver). Carry this `<php>` value into every command below, and pass it to each subagent as `{{PHP}}` (Phase 4).
 
 ## Phase 2 — Collect coverage
 
@@ -48,7 +48,7 @@ php -r "echo PHP_BINARY;"     # e.g. C:\php\php.exe or /usr/bin/php
 
 ### 2. Run once (whole project)
 
-Collect for the whole project in one run — no `--path`/`--filter`, so the report covers everything. Needs an active coverage driver (Xdebug ≥ 3.1 in coverage mode, or PCOV) — see `testo-coverage` for wiring. Emit all three artifacts in the **one** run (they merge into a single collection — no extra overhead):
+Collect for the whole project in one run — no `--path`/`--filter`, so the report covers everything. Needs an active coverage driver (turbocov, PCOV, or Xdebug ≥ 3.1 in coverage mode) — see `testo-coverage` for wiring. Emit all three artifacts in the **one** run (they merge into a single collection — no extra overhead):
 
 ```bash
 <php> -d xdebug.mode=coverage -d xdebug.max_nesting_level=100000 \

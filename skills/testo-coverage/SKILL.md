@@ -9,7 +9,7 @@ Coverage is opt-in via the **`CodecovPlugin`** in `testo.php`. The plugin needs:
 
 1. A coverage **level** — `Line`, `Branch`, or `Path` (each adds cost and information).
 2. One or more **report writers** — Clover, Cobertura, PHPUnit XML.
-3. Xdebug ≥ 3.1 (in coverage mode) **or** PCOV available on the runner. Without one of them, the plugin will skip. The coverage mode can be set via `xdebug.mode=coverage`, the `-d xdebug.mode=coverage` CLI flag, **or** the `XDEBUG_MODE=coverage` env var — Testo resolves the active mode with `xdebug_info('mode')`, so the env override (used by `composer infect` and IDE coverage runners) counts.
+3. A coverage driver on the runner: turbocov, PCOV, or Xdebug ≥ 3.1 in coverage mode (checked in that order). Without one of them, the plugin will skip. The coverage mode can be set via `xdebug.mode=coverage`, the `-d xdebug.mode=coverage` CLI flag, **or** the `XDEBUG_MODE=coverage` env var — Testo resolves the active mode with `xdebug_info('mode')`, so the env override (used by `composer infect` and IDE coverage runners) counts.
 
 Exact class names and constructor parameters are authoritative in the installed `vendor/testo/codecov` —
 verify against it before editing.
@@ -50,7 +50,7 @@ vendor/bin/testo --no-coverage   # explicit off, overrides config
 ```
 
 `--coverage` makes coverage **mandatory** (`CoverageMode::Always`): the run aborts with
-`CoverageDriverNotAvailable` (non-zero exit) when no Xdebug/PCOV driver is present — even with no
+`CoverageDriverNotAvailable` (non-zero exit) when no turbocov/PCOV/Xdebug driver is present — even with no
 report flags. That makes a bare `vendor/bin/testo --coverage` a handy CI gate to assert the driver
 is actually available. `--no-coverage` always wins over everything.
 
@@ -66,7 +66,7 @@ vendor/bin/testo --coverage-xml=build/coverage-xml      # directory, for Infecti
 ```
 
 - **Soft activation.** Passing any of these implies coverage collection *if a driver is available*;
-  with no Xdebug/PCOV the run skips silently (no file). `--no-coverage` still wins and disables it.
+  with no driver the run skips silently (no file). `--no-coverage` still wins and disables it.
 - **Parallel with your config.** If `testo.php` already declares a `CodecovPlugin`, the flag-driven
   reports run **alongside** your configured ones — both sets of files are written. The two are
   **merged** into a single coverage collection (no double overhead): the deepest requested level
@@ -102,6 +102,25 @@ analysis, which corrupts memory and crashes the process when it runs inside a fi
 report. The bug persists in current Xdebug builds (reproduced on 3.5.3). Testo tries to stop such a
 test with `BranchCoverageUnsafeInFiber`, but the guard is tied to the Xdebug version and doesn't fire
 on every build — don't rely on it. PCOV is unaffected (it only does `Line` anyway).
+
+## turbocov
+
+[turbocov](https://github.com/shipmonk-rnd/turbocov) records a line only the first time it runs in a
+test, so it adds a fraction of PCOV's overhead. It supports `Line` only, needs PHP 8.4 or newer on
+Linux or macOS, and cannot be loaded next to Xdebug or PCOV.
+
+It instruments only the files under `turbocov.collect_paths`, which it reads when PHP compiles a file:
+set it in `php.ini` or with `-d`, never with `ini_set()`. Point it at a root that contains the
+configured `src` (`php -d turbocov.collect_paths=/app/src vendor/bin/testo --coverage`); the `src`
+filter of `testo.php` narrows the report further, and files outside `collect_paths` never appear in it.
+
+A narrower `collect_paths` is fine, such as a list of changed files for PR-only coverage
+(`-d turbocov.collect_paths=@changed.txt`). One that shares no path with `src` would report nothing,
+so Testo treats it like a turbocov that cannot collect.
+
+A turbocov that is loaded but cannot collect (no `collect_paths`, one outside `src`, a conflicting
+extension) yields to PCOV or Xdebug when one is present. Under `--coverage` with no other driver,
+`CoverageDriverNotAvailable` carries the reason, such as `turbocov.collect_paths is not set`.
 
 ## `#[Covers]` and `#[CoversNothing]`
 
@@ -209,7 +228,7 @@ final readonly class MyReport implements CoverageReport
 
 ## Pitfalls
 
-- No coverage written? Check the active Xdebug mode includes `coverage` — set it via `xdebug.mode`, `-d xdebug.mode=coverage`, or `XDEBUG_MODE=coverage` (or load PCOV). Testo skips the driver if neither is available.
+- No coverage written? Check the active Xdebug mode includes `coverage` — set it via `xdebug.mode`, `-d xdebug.mode=coverage`, or `XDEBUG_MODE=coverage` (or load PCOV or turbocov). Testo skips the driver if none is available.
 - A report landed in the project root under a name like `C:\Users\...`? A Windows path reached a Linux PHP (WSL, Docker): it has no `/`, so it reads as a relative file name. Pass the path as the interpreter sees it (`/mnt/c/...`).
 - `clover.xml` empty? Suite-level finder probably excludes the `src` directory you expected — verify the `FinderConfig` covers it.
 - Don't enable coverage in benchmark suites — it falsifies timings.
