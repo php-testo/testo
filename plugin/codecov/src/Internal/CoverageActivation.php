@@ -13,6 +13,7 @@ use Testo\Codecov\Config\CoverageLevel;
 use Testo\Codecov\Config\CoverageMode;
 use Testo\Codecov\Exception\CoverageDriverNotAvailable;
 use Testo\Codecov\Internal\Driver\PcovDriver;
+use Testo\Codecov\Internal\Driver\TurbocovDriver;
 use Testo\Codecov\Internal\Driver\XdebugDriver;
 use Testo\Codecov\Internal\Middleware\CoverageTestInterceptor;
 use Testo\Codecov\Report\CoverageReport;
@@ -58,6 +59,13 @@ final class CoverageActivation
      * ones. Stays null when detection has run and found no usable driver.
      */
     private ?CoverageDriver $driver = null;
+
+    /**
+     * Why a loaded driver extension cannot collect, reported when coverage is mandatory.
+     *
+     * @var non-empty-string|null
+     */
+    private ?string $driverUnavailableReason = null;
 
     private bool $driverResolved = false;
     private CoverageLevel $level = CoverageLevel::Line;
@@ -146,7 +154,7 @@ final class CoverageActivation
         // from `ApplicationConfig::$src`), hence created once.
         if (!$this->driverResolved) {
             $this->driverResolved = true;
-            $this->driver = self::detectAvailableDriver($this->container->get(ApplicationConfig::class)->src);
+            $this->driver = $this->detectAvailableDriver($this->container->get(ApplicationConfig::class)->src);
         }
     }
 
@@ -162,7 +170,8 @@ final class CoverageActivation
      */
     public function verifyDriverRequirement(): void
     {
-        $this->mode === CoverageMode::Always && $this->driver === null and throw new CoverageDriverNotAvailable();
+        $this->mode === CoverageMode::Always && $this->driver === null
+            and throw new CoverageDriverNotAvailable($this->driverUnavailableReason);
     }
 
     /**
@@ -213,23 +222,6 @@ final class CoverageActivation
             CoverageLevel::Line => 0,
             CoverageLevel::Branch => 1,
             CoverageLevel::Path => 2,
-        };
-    }
-
-    /**
-     * Returns a usable driver if a coverage extension is present, otherwise null. Never throws — the
-     * {@see CoverageMode::Always} "no driver" failure is decided in {@see onSessionStarting()} once
-     * the merged mode is known. `Never` plugins return before contributing, so mode is not consulted
-     * here.
-     *
-     * For XDebug this also installs the engine-level coverage filter (see {@see XdebugDriver::create()}).
-     */
-    private static function detectAvailableDriver(FinderConfig $src): ?CoverageDriver
-    {
-        return match (true) {
-            \extension_loaded('pcov') => PcovDriver::create($src),
-            self::isXdebugCoverageEnabled() => XdebugDriver::create($src),
-            default => null,
         };
     }
 
@@ -289,5 +281,33 @@ final class CoverageActivation
         }
 
         return $commonLen === 0 ? null : \implode('/', \array_slice($first, 0, $commonLen));
+    }
+
+    /**
+     * Returns a usable driver if a coverage extension is present, otherwise null. Never throws — the
+     * {@see CoverageMode::Always} "no driver" failure is decided in {@see onSessionStarting()} once
+     * the merged mode is known. `Never` plugins return before contributing, so mode is not consulted
+     * here.
+     *
+     * For XDebug this also installs the engine-level coverage filter (see {@see XdebugDriver::create()}).
+     *
+     * A turbocov that cannot collect the sources (next to Xdebug, without `turbocov.collect_paths`, or with
+     * one that shares no path with `src`) yields to the other drivers; its reason is kept for the error
+     * when none is left.
+     */
+    private function detectAvailableDriver(FinderConfig $src): ?CoverageDriver
+    {
+        if (\extension_loaded('turbocov')) {
+            $this->driverUnavailableReason = TurbocovDriver::unavailableReason($src);
+            if ($this->driverUnavailableReason === null) {
+                return TurbocovDriver::create($src);
+            }
+        }
+
+        return match (true) {
+            \extension_loaded('pcov') => PcovDriver::create($src),
+            self::isXdebugCoverageEnabled() => XdebugDriver::create($src),
+            default => null,
+        };
     }
 }
