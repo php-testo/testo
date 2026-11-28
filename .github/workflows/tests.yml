@@ -150,3 +150,96 @@ jobs:
           files: runtime/clover.xml
           disable_search: true
           token: ${{ secrets.CODECOV_TOKEN }}
+
+  code-coverage-turbocov:
+    runs-on: ubuntu-latest
+    name: Code Coverage (turbocov)
+    concurrency:
+      group: code-coverage-turbocov-${{ github.ref }}
+      cancel-in-progress: true
+
+    steps:
+
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Resolve root package version
+        run: echo "COMPOSER_ROOT_VERSION=$(jq -r '.["."]' resources/version.json)" >> "$GITHUB_ENV"
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: 8.5
+          coverage: none
+          tools: pie
+          ini-values: opcache.enable_cli=0
+
+      - name: Resolve turbocov build key
+        id: turbocov
+        run: |
+          echo "version=$(curl -fsSL https://repo.packagist.org/p2/shipmonk/turbocov.json | jq -r '.packages["shipmonk/turbocov"][0].version')" >> "$GITHUB_OUTPUT"
+          echo "php=$(php -r 'echo PHP_VERSION;')" >> "$GITHUB_OUTPUT"
+
+      - name: Cache turbocov build
+        id: turbocov-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.turbocov
+          key: turbocov-${{ runner.os }}-php${{ steps.turbocov.outputs.php }}-${{ steps.turbocov.outputs.version }}
+
+      - name: Build turbocov
+        if: steps.turbocov-cache.outputs.cache-hit != 'true'
+        run: |
+          sudo pie install "shipmonk/turbocov:${{ steps.turbocov.outputs.version }}"
+          mkdir -p ~/.turbocov
+          cp "$(php-config --extension-dir)/turbocov.so" ~/.turbocov/
+
+      # One ini for both a fresh build and a cache hit; whatever PIE enabled is replaced by it.
+      - name: Enable turbocov
+        run: |
+          scan="$(php -r 'echo PHP_CONFIG_FILE_SCAN_DIR;')"
+          sudo rm -f "$scan"/*turbocov*.ini
+          echo "extension=$HOME/.turbocov/turbocov.so" | sudo tee "$scan/99-turbocov.ini"
+          php --ri turbocov
+
+      - name: Install Composer dependencies
+        uses: ramsey/composer-install@v3
+        with:
+          dependency-versions: highest
+
+      - name: Install bin tools
+        run: composer bin all install --ignore-platform-req=php
+
+      # A loaded turbocov that cannot collect the sources must abort a mandatory coverage run with
+      # its reason instead of writing an empty report.
+      - name: Reject a turbocov that cannot collect
+        env:
+          TESTO_CI: 1
+        run: |
+          expect_failure() {
+            local message=$1; shift
+            if php "$@" vendor/bin/testo --coverage --suite=Codecov/Unit > /tmp/run.log 2>&1; then
+              cat /tmp/run.log; echo "Expected the run to fail with: $message"; exit 1
+            fi
+            # Console output wraps long messages, so whitespace is collapsed before the search.
+            tr -s "[:space:]" " " < /tmp/run.log | grep -qF "$message" || { cat /tmp/run.log; exit 1; }
+          }
+          expect_failure 'turbocov.collect_paths is not set'
+          expect_failure 'contains none of the configured source paths' -d turbocov.collect_paths="$GITHUB_WORKSPACE/tests"
+
+      # turbocov instruments only `turbocov.collect_paths`, read at compile time; the source filter
+      # of testo.php narrows it further.
+      - name: Run Tests with Coverage
+        env:
+          TESTO_CI: 1
+        run: >-
+          php
+          -d turbocov.collect_paths="$GITHUB_WORKSPACE/core:$GITHUB_WORKSPACE/plugin:$GITHUB_WORKSPACE/bridge"
+          vendor/bin/testo --coverage --coverage-clover=runtime/clover.xml --type=!bench
+
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v5
+        with:
+          files: runtime/clover.xml
+          disable_search: true
+          token: ${{ secrets.CODECOV_TOKEN }}

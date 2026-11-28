@@ -148,6 +148,18 @@ final class CoverageActivationTest
         $activation->verifyDriverRequirement();
     }
 
+    public function verifyDriverRequirementReportsWhyLoadedDriverCannotCollect(): never
+    {
+        $activation = self::createActivation();
+        self::write($activation, 'mode', CoverageMode::Always);
+        self::write($activation, 'driverUnavailableReason', 'turbocov cannot collect coverage: turbocov.collect_paths is not set');
+
+        Expect::exception(CoverageDriverNotAvailable::class)
+            ->withMessage('turbocov cannot collect coverage: turbocov.collect_paths is not set');
+
+        $activation->verifyDriverRequirement();
+    }
+
     public function verifyDriverRequirementPassesWhenAlwaysWithDriver(): void
     {
         $activation = self::createActivation();

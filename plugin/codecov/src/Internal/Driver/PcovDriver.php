@@ -17,6 +17,7 @@ use Testo\Codecov\Result\CoverageResult;
 final readonly class PcovDriver implements CoverageDriver
 {
     use NormalizePath;
+    use PathFilter;
 
     /**
      * @param list<non-empty-string> $includes
@@ -86,28 +87,5 @@ final readonly class PcovDriver implements CoverageDriver
     public function clear(): void
     {
         \pcov\clear();
-    }
-
-    private function matchesFilter(string $file): bool
-    {
-        $included = false;
-        foreach ($this->includes as $path) {
-            if (\str_starts_with($file, $path)) {
-                $included = true;
-                break;
-            }
-        }
-
-        if (!$included) {
-            return false;
-        }
-
-        foreach ($this->excludes as $path) {
-            if (\str_starts_with($file, $path)) {
-                return false;
-            }
-        }
-
-        return true;
     }
 }

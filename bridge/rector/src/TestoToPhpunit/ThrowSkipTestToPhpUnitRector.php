@@ -7,10 +7,13 @@ namespace Testo\Bridge\Rector\TestoToPhpunit;
 use PhpParser\Node;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\New_;
+use PhpParser\Node\Expr\StaticCall;
 use PhpParser\Node\Expr\Throw_;
 use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Identifier;
+use PhpParser\Node\Name;
 use PHPStan\Analyser\Scope;
+use PHPStan\Reflection\MethodReflection;
 use Rector\NodeTypeResolver\Node\AttributeKey;
 use Rector\Rector\AbstractRector;
 use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
@@ -32,7 +35,8 @@ use Testo\Bridge\Rector\Testing\TestRectorFixtures;
  * untouched.
  *
  * Only rewrites a throw that lives inside a class: `$this->markTestSkipped()` needs a method scope,
- * so a `throw new SkipTest(...)` in a free function or at namespace level is left as-is.
+ * so a `throw new SkipTest(...)` in a free function or at namespace level is left as-is. Inside a
+ * static method, which has no `$this`, it becomes `self::markTestSkipped()`.
  */
 #[TestRectorFixtures('ThrowSkipTestToPhpUnitRector')]
 final class ThrowSkipTestToPhpUnitRector extends AbstractRector
@@ -76,10 +80,17 @@ final class ThrowSkipTestToPhpUnitRector extends AbstractRector
             return null;
         }
 
-        # Only convert inside a class: `$this->markTestSkipped()` has no valid target in a free
-        # function or at namespace level, so such a throw is left unchanged.
-        if (!$this->isInClassScope($node)) {
+        # Only convert inside a class: `markTestSkipped()` has no valid target in a free function or
+        # at namespace level, so such a throw is left unchanged.
+        $scope = $node->getAttribute(AttributeKey::SCOPE);
+        if (!$scope instanceof Scope || !$scope->isInClass()) {
             return null;
+        }
+
+        # `markTestSkipped()` is static in PHPUnit; a static helper has no `$this` to call it on.
+        $function = $scope->getFunction();
+        if ($function instanceof MethodReflection && $function->isStatic()) {
+            return new StaticCall(new Name('self'), new Identifier('markTestSkipped'), $thrown->args);
         }
 
         return new MethodCall(
@@ -87,16 +98,5 @@ final class ThrowSkipTestToPhpUnitRector extends AbstractRector
             new Identifier('markTestSkipped'),
             $thrown->args,
         );
-    }
-
-    /**
-     * Whether $node sits inside a class. Outside one — a free function or namespace-level code — the
-     * emitted `$this->markTestSkipped()` call would have no valid target, so the throw is left as-is.
-     */
-    private function isInClassScope(Node $node): bool
-    {
-        $scope = $node->getAttribute(AttributeKey::SCOPE);
-
-        return $scope instanceof Scope && $scope->isInClass();
     }
 }

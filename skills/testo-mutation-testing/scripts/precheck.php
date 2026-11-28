@@ -106,7 +106,12 @@ $frameworkPinned = $testFramework === 'testo';
 // --- Coverage driver -----------------------------------------------------------------------------
 
 // Checked in *this* PHP process; the test run may use another binary/ini — advisory only.
-$driver = \extension_loaded('xdebug') ? 'xdebug' : (\extension_loaded('pcov') ? 'pcov' : null);
+$driver = match (true) {
+    \extension_loaded('xdebug') => 'xdebug',
+    \extension_loaded('pcov') => 'pcov',
+    \extension_loaded('turbocov') => 'turbocov',
+    default => null,
+};
 
 // --- Report --------------------------------------------------------------------------------------
 
@@ -125,7 +130,7 @@ echo "| allow-plugins: extension-installer | {$yn($pluginAllowed)} | composer.js
 echo "| infection.json with source dirs    | {$yn($configOk)} | " . ($configFile ?? 'no config file') . " |\n";
 echo "| testFramework pinned to testo      | " . ($frameworkPinned ? 'yes' : 'no (advisory)') . " | "
     . ($configFile !== null ? 'testFramework=' . \var_export($testFramework, true) : '—') . " |\n";
-echo "| coverage driver (this PHP)         | " . ($driver ?? 'NO') . " | xdebug/pcov |\n";
+echo "| coverage driver (this PHP)         | " . ($driver ?? 'NO') . " | xdebug/pcov/turbocov |\n";
 echo "\n";
 
 if ($configOk) {
@@ -140,7 +145,7 @@ $pluginAllowed or $fixes[] = '`composer config allow-plugins.infection/extension
 ($infectionInstalled && $bridgeInstalled && !$bridgeRegistered)
     and $fixes[] = 'Bridge installed but not registered — allow the plugin (above) and run `composer install` again.';
 $configOk or $fixes[] = 'Create `infection.json` with `source.directories` — template in `references/setup.md`.';
-$driver !== null or $fixes[] = 'No Xdebug/PCOV in this PHP. Install one, or point commands at a PHP that has it (`php -m | grep -i xdebug`).';
+$driver !== null or $fixes[] = 'No Xdebug/PCOV/turbocov in this PHP. Install one, or point commands at a PHP that has it (`php -m | grep -i xdebug`).';
 
 $ready = $testoInstalled && $infectionInstalled && $bridgeInstalled && $bridgeRegistered && $configOk;
 
