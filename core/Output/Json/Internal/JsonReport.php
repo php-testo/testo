@@ -12,6 +12,7 @@ use Testo\Core\Value\Status;
 use Testo\Core\Value\Summary;
 use Testo\Data\MultipleResult;
 use Testo\Output\Rendering\BenchMapper;
+use Testo\Output\Rendering\MessageJoiner;
 use Testo\Output\Rendering\StackTrace;
 
 /**
@@ -257,9 +258,9 @@ final class JsonReport
     /**
      * Test-captured messages (stdout, logs, custom channels) in recorded order.
      *
-     * Consecutive messages on the same channel are coalesced into a single block — their contents
-     * are concatenated — so a test that prints many lines to stdout yields one `stdout` entry
-     * instead of one per line. A switch to a different channel starts a new block.
+     * Consecutive messages on the same channel are coalesced into a single block, joined by
+     * {@see MessageJoiner}, so a test that prints many lines to stdout yields one `stdout` entry
+     * instead of one per line. A switch to a different channel or a card starts a new block.
      *
      * @return list<array{channel: non-empty-string, content: non-empty-string}>
      */
@@ -267,14 +268,15 @@ final class JsonReport
     {
         /** @var list<array{channel: non-empty-string, content: non-empty-string}> $output */
         $output = [];
+        $joiner = new MessageJoiner();
         foreach ($messages as $message) {
-            $last = \count($output) - 1;
-            if ($last >= 0 && $output[$last]['channel'] === $message->channel) {
-                $output[$last]['content'] .= $message->content;
+            $padding = $joiner->join($message);
+            if ($padding === null || $output === []) {
+                $output[] = ['channel' => $message->channel, 'content' => $message->content];
                 continue;
             }
 
-            $output[] = ['channel' => $message->channel, 'content' => $message->content];
+            $output[\array_key_last($output)]['content'] .= $padding . $message->content;
         }
 
         return $output;

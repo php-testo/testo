@@ -11,12 +11,14 @@ use Testo\Core\Log\Level;
 use Testo\Core\Log\Message;
 use Testo\Output\Rendering\ChannelRenderer;
 use Testo\Output\Rendering\Color;
+use Testo\Output\Rendering\MessageJoiner;
 use Testo\Data\DataSet;
 use Testo\Output\Terminal\Renderer\Style;
 use Testo\Test;
 
 #[Test]
 #[Covers(ChannelRenderer::class)]
+#[Covers(MessageJoiner::class)]
 final class ChannelRendererTest
 {
     public function firstMessageEmitsHeaderWithoutLeadingSeparator(): void

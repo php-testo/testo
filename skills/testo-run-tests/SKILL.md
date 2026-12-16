@@ -49,9 +49,10 @@ interface — parse the JSON. When a human also needs terminal output (CI logs),
   `--log-junit` report.
 - `failures` — every failed/errored test with what you need to fix it: the throwable, its
   `previous` chain (`causedBy`), a stack trace trimmed at the test boundary, and captured
-  output (`stdout`, log channels). `test` is the test's FQN, and `--filter='<test>'` reruns exactly
-  that entry. A data-driven test is listed once per failed data set, its FQN ending in
-  `:dataProvider:dataSet` (`App\Tests\UserServiceTest::createsUser:0:2`).
+  output (`stdout`, log channels): consecutive messages of one channel form one entry, a message
+  written with the `c` flag is an entry of its own. `test` is the test's FQN, and
+  `--filter='<test>'` reruns exactly that entry. A data-driven test is listed once per failed data set,
+  its FQN ending in `:dataProvider:dataSet` (`App\Tests\UserServiceTest::createsUser:0:2`).
 - `benchmarks` — present only when the run measured benchmarks (`#[Bench]`), omitted otherwise, so an
   ordinary run's payload is unchanged. One entry per benchmark test — per data set for a repeatable one,
   whose `test` is then the data-set FQN — with `iterations`, the ranked `cases`, and `diagnostics`.
