@@ -49,11 +49,11 @@ runs work too. The bridge is auto-discovered.
 
 ## 3. Coverage driver
 
-Infection needs per-test coverage, produced in Phase 3 with Xdebug (`xdebug.mode=coverage`) or
-PCOV. Check the PHP that will run the tests:
+Infection needs per-test coverage, produced in Phase 3 with Xdebug (`xdebug.mode=coverage`), PCOV or
+turbocov. Check the PHP that will run the tests:
 
 ```bash
-php -m | grep -iE 'xdebug|pcov'
+php -m | grep -iE 'xdebug|pcov|turbocov'
 ```
 
 No driver → install one (`pecl install xdebug` / `pecl install pcov`, or the distro package) before
