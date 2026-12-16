@@ -12,6 +12,7 @@ use Testo\Application\Internal\Messenger\State;
 use Testo\Common\Messenger;
 use Testo\Common\Messenger\Channel;
 use Testo\Core\Context\Identity\TestIdentity;
+use Testo\Core\Log\ChannelFlags;
 use Testo\Core\Log\Level;
 use Testo\Core\Log\Message;
 use Testo\Core\Log\MessageLog;
@@ -51,10 +52,12 @@ final readonly class MessengerHub implements Messenger
     #[\Override]
     public function log(string $channel, string $content, Level $level = Level::Info, array $context = []): void
     {
+        [$name, $flags] = ChannelFlags::split($channel);
+
         // The active state records the message and announces it (or holds the event, in a holdEvents
         // fork, until commit); it also guards against avalanche recursion during dispatch.
         /** @psalm-suppress ArgumentTypeCoercion */
-        $this->state->state->record(new Message(\microtime(true), $channel, $level, $content, $context));
+        $this->state->state->record(new Message(\microtime(true), $name, $level, $content, $context, $flags));
     }
 
     #[\Override]

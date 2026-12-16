@@ -20,10 +20,12 @@ final readonly class Message
 {
     /**
      * @param float $time Wall-clock timestamp the message was recorded at, as returned by {@see \microtime()}.
-     * @param non-empty-string $channel Logical stream the message belongs to (e.g. `stdout`, `sql-log`).
+     * @param non-empty-string $channel Bare name of the logical stream the message belongs to (e.g. `stdout`,
+     *        `sql-log`), without flags.
      * @param Level $level Severity of the message.
      * @param non-empty-string $content Displayable message payload.
      * @param array<string, mixed> $context Structured context (e.g. PSR-3 log context); empty for raw output.
+     * @param ChannelFlags $flags How the message asks to be rendered.
      */
     public function __construct(
         public float $time,
@@ -31,5 +33,6 @@ final readonly class Message
         public Level $level,
         public string $content,
         public array $context = [],
+        public ChannelFlags $flags = new ChannelFlags(),
     ) {}
 }

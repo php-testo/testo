@@ -15,6 +15,7 @@ use Testo\Core\Context\TestResult;
 use Testo\Core\Definition\CaseDefinition;
 use Testo\Core\Definition\TestDefinition;
 use Testo\Core\Log\Message;
+use Testo\Core\Log\Separation;
 use Testo\Core\Value\Status;
 use Testo\Data\DataSet;
 use Testo\Application\Internal\MessengerHub;
@@ -292,6 +293,8 @@ final class RepeatInterceptorTest
             $messenger->getMessages()->channel(RepeatInterceptor::CHANNEL),
         );
         Assert::same(\implode('', $symbols), "FFF\n");
+        // The line is written in pieces, which must not be split into lines of their own.
+        Assert::same($messenger->getMessages()->all()[0]->flags->separation, Separation::Stream);
     }
 
     private static function createInterceptor(Repeat $options): RepeatInterceptor

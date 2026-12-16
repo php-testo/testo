@@ -32,7 +32,7 @@ final readonly class Channel implements LoggerInterface
     use LoggerTrait;
 
     /**
-     * @param non-empty-string $name
+     * @param non-empty-string $name Channel name with the flags it was obtained with.
      * @internal Use {@see Messenger::channel()} to obtain an instance.
      */
     public function __construct(
