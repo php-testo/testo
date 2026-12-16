@@ -63,7 +63,7 @@ final readonly class RepeatInterceptor implements TestRunInterceptor
                 return;
             }
 
-            $this->messenger->log(self::CHANNEL, $eol ? "$symbols\n" : $symbols, Level::Info);
+            $this->messenger->log(self::CHANNEL . '/s', $eol ? "$symbols\n" : $symbols, Level::Info);
             $symbols = '';
         };
 

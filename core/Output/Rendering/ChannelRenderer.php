@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Testo\Output\Rendering;
 
 use Testo\Core\Log\Message;
+use Testo\Core\Log\Separation;
 use Testo\Output\Terminal\Renderer\Style;
 
 /**
@@ -12,8 +13,8 @@ use Testo\Output\Terminal\Renderer\Style;
  *
  * Keeps track of the active channel and prints a colored channel header — the channel name in a
  * stable, name-derived color, followed by the (dimmed) time of the channel's first message — only
- * when the channel changes. Consecutive messages of the same channel are appended verbatim, with
- * no header and no inserted line breaks. The header is kept on its own line.
+ * when the channel changes or a message is a card. Consecutive messages of the same channel share the
+ * header and are joined by their {@see Separation}: line breaks are added where missing, never removed.
  *
  * Stateful, and scoped to one block of output rather than to the stream: interleaved tests each get
  * their own instance, so a block always opens with a fresh header and never inherits another test's
@@ -26,27 +27,36 @@ use Testo\Output\Terminal\Renderer\Style;
 final class ChannelRenderer
 {
     /**
-     * Channel of the last rendered message, i.e. whose header is currently open; `null` before the
-     * first message / after a reset.
+     * Channel whose header is currently open; `null` before the first message, after a card and after
+     * a reset.
      *
      * @var non-empty-string|null
      */
     private ?string $lastChannel = null;
 
     /**
-     * Whether the last rendered content ended on a newline, so a header can be kept on its own line
-     * without inserting blank lines.
+     * Separation of the last rendered message, `null` while no header is open: what it guarantees
+     * behind itself is only written once another message follows.
+     */
+    private ?Separation $lastSeparation = null;
+
+    /**
+     * Line breaks the rendered output ends on, so a header or a separated message adds only the
+     * missing ones.
      *
      * Only tracks content this renderer produced. Callers write other things to the same sink — a
      * test's result line, a batch header — which is why {@see reset()} restores the assumption: it is
      * called at a boundary the caller has just terminated with a newline of its own.
+     *
+     * @var int<0, max>
      */
-    private bool $lastEndedWithNewline = true;
+    private int $trailingBreaks = 1;
 
     public function reset(): void
     {
         $this->lastChannel = null;
-        $this->lastEndedWithNewline = true;
+        $this->lastSeparation = null;
+        $this->trailingBreaks = 1;
     }
 
     /**
@@ -54,20 +64,33 @@ final class ChannelRenderer
      */
     public function render(Message $message): string
     {
-        $channel = $message->channel;
         $content = $message->content;
+        $separation = $message->flags->separation;
 
-        if ($channel === $this->lastChannel) {
-            $this->lastEndedWithNewline = \str_ends_with($content, "\n");
-            return $content;
+        if ($message->channel === $this->lastChannel && !$message->flags->card) {
+            $required = \max($this->lastSeparation?->breaksAfter() ?? 0, $separation->breaksBefore());
+            $leading = \substr_count($content, "\n", 0, \strspn($content, "\r\n"));
+            $missing = \max(0, $required - $this->trailingBreaks - $leading);
+            $prefix = \str_repeat("\n", $missing);
+            $this->trailingBreaks += $missing;
+        } else {
+            // Keep the header on its own line: break only if the previous content didn't already.
+            $prefix = ($this->trailingBreaks > 0 ? '' : "\n") . self::header($message->channel, $message->time) . "\n";
+            $this->trailingBreaks = 1;
         }
 
-        // Keep the header on its own line: break only if the previous content didn't already.
-        $separator = $this->lastEndedWithNewline ? '' : "\n";
-        $this->lastChannel = $channel;
-        $this->lastEndedWithNewline = \str_ends_with($content, "\n");
+        // A card closes its group, so whatever follows opens a header of its own.
+        $this->lastChannel = $message->flags->card ? null : $message->channel;
+        $this->lastSeparation = $separation;
 
-        return $separator . self::header($channel, $message->time) . "\n" . $content;
+        $text = \rtrim($content, "\r\n");
+        /** @var int<0, max> $breaks */
+        $breaks = \substr_count($content, "\n", \strlen($text));
+        $this->trailingBreaks = $text === ''
+            ? $this->trailingBreaks + $breaks
+            : $breaks;
+
+        return $prefix . $content;
     }
 
     /**

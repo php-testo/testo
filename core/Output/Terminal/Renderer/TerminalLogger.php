@@ -227,9 +227,9 @@ final class TerminalLogger
      * Streams a captured channel {@see Message} to the terminal in real time.
      *
      * A colored channel header (name + time of the group's first message) is printed when the group
-     * changes; same-group content is appended verbatim. Live streaming is part of the progress and
-     * happens only at {@see Verbosity::Verbose} and above; otherwise the output of a *failed* test is
-     * shown after the fact (see {@see printFailures()}). Suppressed in Dots mode, whose
+     * changes; same-group messages are joined by {@see ChannelRenderer}. Live streaming is part of the
+     * progress and happens only at {@see Verbosity::Verbose} and above; otherwise the output of a *failed*
+     * test is shown after the fact (see {@see printFailures()}). Suppressed in Dots mode, whose
      * single-character per-test layout multi-line output would break.
      *
      * @param int|null $owner Run of the test the message belongs to
