@@ -22,6 +22,7 @@ use Testo\Core\Context\TestResult;
 use Testo\Core\Context\Identity\TestIdentity;
 use Testo\Core\Definition\CaseDefinition;
 use Testo\Core\Definition\TestDefinition;
+use Testo\Core\Log\ChannelFlags;
 use Testo\Core\Log\Level;
 use Testo\Core\Log\Message;
 use Testo\Core\Log\MessageLog;
@@ -147,6 +148,36 @@ final class JsonReportTest
             ['channel' => 'stdout', 'content' => "Foo 0\nFoo 1\n"],
             ['channel' => 'sql-log', 'content' => 'SELECT 1'],
             ['channel' => 'stdout', 'content' => "Bar\n"],
+        ]);
+    }
+
+    public function messagesAreJoinedByTheirFlags(): void
+    {
+        $message = static fn(string $channel, string $content, string $flags = ''): Message
+            => new Message(0.0, $channel, Level::Info, $content, flags: new ChannelFlags($flags));
+        $messages = new MessageLog([
+            $message('log', 'a'),
+            $message('log', 'b'),
+            $message('log', 'c', 'n'),
+            $message('log', 'd', 's'),
+            $message('sql', 'SELECT 1', 'c'),
+            $message('sql', 'SELECT 2', 'c'),
+            $message('sql', 'done'),
+            $message('stdout', 'ec', 's'),
+            $message('stdout', 'ho', 's'),
+        ]);
+
+        $report = self::decode(self::run(
+            Status::Failed,
+            results: [self::test('failingTest', Status::Failed, new \RuntimeException('x'), $messages)],
+        ));
+
+        Assert::same($report['failures'][0]['output'], [
+            ['channel' => 'log', 'content' => "a\nb\n\nc\n\nd"],
+            ['channel' => 'sql', 'content' => 'SELECT 1'],
+            ['channel' => 'sql', 'content' => 'SELECT 2'],
+            ['channel' => 'sql', 'content' => 'done'],
+            ['channel' => 'stdout', 'content' => 'echo'],
         ]);
     }
 

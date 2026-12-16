@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Testo\Output\Rendering;
 
 use Testo\Core\Log\Message;
-use Testo\Core\Log\Separation;
 use Testo\Output\Terminal\Renderer\Style;
 
 /**
@@ -14,7 +13,7 @@ use Testo\Output\Terminal\Renderer\Style;
  * Keeps track of the active channel and prints a colored channel header — the channel name in a
  * stable, name-derived color, followed by the (dimmed) time of the channel's first message — only
  * when the channel changes or a message is a card. Consecutive messages of the same channel share the
- * header and are joined by their {@see Separation}: line breaks are added where missing, never removed.
+ * header and are joined by {@see MessageJoiner}.
  *
  * Stateful, and scoped to one block of output rather than to the stream: interleaved tests each get
  * their own instance, so a block always opens with a fresh header and never inherits another test's
@@ -24,39 +23,18 @@ use Testo\Output\Terminal\Renderer\Style;
  *
  * @internal
  */
-final class ChannelRenderer
+final readonly class ChannelRenderer
 {
-    /**
-     * Channel whose header is currently open; `null` before the first message, after a card and after
-     * a reset.
-     *
-     * @var non-empty-string|null
-     */
-    private ?string $lastChannel = null;
+    private MessageJoiner $joiner;
 
-    /**
-     * Separation of the last rendered message, `null` while no header is open: what it guarantees
-     * behind itself is only written once another message follows.
-     */
-    private ?Separation $lastSeparation = null;
-
-    /**
-     * Line breaks the rendered output ends on, so a header or a separated message adds only the
-     * missing ones.
-     *
-     * Only tracks content this renderer produced. Callers write other things to the same sink — a
-     * test's result line, a batch header — which is why {@see reset()} restores the assumption: it is
-     * called at a boundary the caller has just terminated with a newline of its own.
-     *
-     * @var int<0, max>
-     */
-    private int $trailingBreaks = 1;
+    public function __construct()
+    {
+        $this->joiner = new MessageJoiner();
+    }
 
     public function reset(): void
     {
-        $this->lastChannel = null;
-        $this->lastSeparation = null;
-        $this->trailingBreaks = 1;
+        $this->joiner->reset();
     }
 
     /**
@@ -64,33 +42,12 @@ final class ChannelRenderer
      */
     public function render(Message $message): string
     {
-        $content = $message->content;
-        $separation = $message->flags->separation;
+        // Read before joining, which moves the joiner past the message.
+        $atLineStart = $this->joiner->atLineStart();
+        $prefix = $this->joiner->join($message)
+            ?? ($atLineStart ? '' : "\n") . self::header($message->channel, $message->time) . "\n";
 
-        if ($message->channel === $this->lastChannel && !$message->flags->card) {
-            $required = \max($this->lastSeparation?->breaksAfter() ?? 0, $separation->breaksBefore());
-            $leading = \substr_count($content, "\n", 0, \strspn($content, "\r\n"));
-            $missing = \max(0, $required - $this->trailingBreaks - $leading);
-            $prefix = \str_repeat("\n", $missing);
-            $this->trailingBreaks += $missing;
-        } else {
-            // Keep the header on its own line: break only if the previous content didn't already.
-            $prefix = ($this->trailingBreaks > 0 ? '' : "\n") . self::header($message->channel, $message->time) . "\n";
-            $this->trailingBreaks = 1;
-        }
-
-        // A card closes its group, so whatever follows opens a header of its own.
-        $this->lastChannel = $message->flags->card ? null : $message->channel;
-        $this->lastSeparation = $separation;
-
-        $text = \rtrim($content, "\r\n");
-        /** @var int<0, max> $breaks */
-        $breaks = \substr_count($content, "\n", \strlen($text));
-        $this->trailingBreaks = $text === ''
-            ? $this->trailingBreaks + $breaks
-            : $breaks;
-
-        return $prefix . $content;
+        return $prefix . $message->content;
     }
 
     /**
