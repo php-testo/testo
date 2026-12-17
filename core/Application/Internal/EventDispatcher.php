@@ -58,12 +58,10 @@ final class EventDispatcher implements
 
         # Cache hierarchy per event class
         static $hierarchy = [];
-        $parents = \class_parents($event);
-        $interfaces = \class_implements($event);
         $hierarchy[$eventName] ??= [
             $eventName,
-            ...($parents === false ? [] : \array_values($parents)),
-            ...($interfaces === false ? [] : \array_values($interfaces)),
+            ...\array_values(\class_parents($event)),
+            ...\array_values(\class_implements($event)),
         ];
 
         foreach ($hierarchy[$eventName] as $class) {
