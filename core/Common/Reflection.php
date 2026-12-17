@@ -16,9 +16,11 @@ final class Reflection
     /**
      * Fetch all attributes for a given function or method.
      *
+     * @template T of object
+     *
      * @param \ReflectionFunctionAbstract $function The function or method to fetch attributes from.
      * @param bool $includePrototypes Whether to include attributes from method prototypes (only applicable for methods).
-     * @param class-string|null $attributeClass If provided, only attributes of this class will be returned.
+     * @param class-string<T>|null $attributeClass If provided, only attributes of this class will be returned.
      * @param int $flags Flags to pass to {@see ReflectionFunctionAbstract::getAttributes()}.
      * @param int<1, max> $limit Maximum number of attributes to return. If reached, the search will stop early.
      * @param self::MERGE_* $mergePolicy Controls how attributes from prototype layers are combined.
@@ -27,7 +29,7 @@ final class Reflection
      *        - {@see self::MERGE_FIRST} — take attributes from the first layer that has them
      *        - {@see self::MERGE_LAST} — take attributes from the last (most distant parent) layer that has them
      *
-     * @return \ReflectionAttribute[]
+     * @return ($attributeClass is null ? list<\ReflectionAttribute> : list<\ReflectionAttribute<T>>)
      */
     public static function fetchFunctionAttributes(
         \ReflectionFunctionAbstract $function,
@@ -241,9 +243,7 @@ final class Reflection
      * @param int<1, max> $limit Maximum number of attributes to return. If reached, the search will stop early.
      *        Defaults to PHP_INT_MAX (no practical limit).
      * @param int $flags Flags to pass to {@see \ReflectionFunctionAbstract::getAttributes()}.
-     * @return list<\ReflectionAttribute<T>>
-     * @psalm-suppress MoreSpecificReturnType, LessSpecificReturnStatement The generic attribute type
-     *         cannot be tracked through the merged backtrace frames.
+     * @return ($attributeClass is null ? list<\ReflectionAttribute> : list<\ReflectionAttribute<T>>)
      */
     public static function getAttributesFromCallStack(
         ?string $attributeClass,

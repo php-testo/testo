@@ -27,6 +27,7 @@ use Testo\Core\Definition\TestDefinitions;
 use Testo\Core\Definition\TestDefinition;
 use Testo\Core\Exception\CancelTest;
 use Testo\Core\Exception\SkipTest;
+use Testo\Core\Log\ChannelFlags;
 use Testo\Core\Log\Level;
 use Testo\Core\Log\Message;
 use Testo\Core\Value\Status;
@@ -652,6 +653,17 @@ final class TeamcityLoggerTest
         // TeamCity value escaping: | -> ||, ' -> |', [ -> |[, ] -> |], newline -> |n. A missed escape here
         // corrupts the whole message on the parser.
         Assert::string($output)->contains("out='a||b |'q|' |[x|]|nend'");
+    }
+
+    public function logMessageKeepsTheFlagsInTheChannelAttribute(): void
+    {
+        $message = new Message(0.0, 'stderr', Level::Error, 'boom', flags: new ChannelFlags('cx'));
+
+        $output = self::capture(static function (TeamcityLogger $logger) use ($message): void {
+            $logger->logMessage('t', $message);
+        });
+
+        Assert::string($output)->contains('##teamcity[testStdErr')->contains("channel='stderr/cx'");
     }
 
     public function logStandaloneMessageOnTheStderrChannelReportsAnErrorMessage(): void

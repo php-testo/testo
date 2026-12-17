@@ -56,13 +56,13 @@ final readonly class AttributesInterceptor implements TestRunInterceptor, TestCa
             return $next($info);
         }
 
-        $attrs = \array_values(\array_map(
+        $attrs = \array_map(
             static function (\ReflectionAttribute $a): Interceptable {
                 /** @var Interceptable */
                 return $a->newInstance();
             },
             $attrs,
-        ));
+        );
 
         $interceptors = $this->interceptorProvider->fromAttributes(TestRunInterceptor::class, ...$attrs);
         $info = $info->withAttributes(self::groupAttributes($attrs));

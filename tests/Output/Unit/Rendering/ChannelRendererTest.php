@@ -6,15 +6,19 @@ namespace Tests\Output\Unit\Rendering;
 
 use Testo\Assert;
 use Testo\Codecov\Covers;
+use Testo\Core\Log\ChannelFlags;
 use Testo\Core\Log\Level;
 use Testo\Core\Log\Message;
 use Testo\Output\Rendering\ChannelRenderer;
 use Testo\Output\Rendering\Color;
+use Testo\Output\Rendering\MessageJoiner;
+use Testo\Data\DataSet;
 use Testo\Output\Terminal\Renderer\Style;
 use Testo\Test;
 
 #[Test]
 #[Covers(ChannelRenderer::class)]
+#[Covers(MessageJoiner::class)]
 final class ChannelRendererTest
 {
     public function firstMessageEmitsHeaderWithoutLeadingSeparator(): void
@@ -38,6 +42,35 @@ final class ChannelRendererTest
         $out = $renderer->render(self::message('stdout', 'second'));
 
         Assert::same($out, 'second');
+    }
+
+    /**
+     * @param list<array{non-empty-string, non-empty-string}> $messages Channel and content of each message.
+     */
+    #[DataSet([[['log', 'a'], ['log', 'b']], "[log]\na\nb"], 'a named channel starts each message on a new line')]
+    #[DataSet([[['log', "a\n"], ['log', 'b']], "[log]\na\nb"], 'an existing line break is not duplicated')]
+    #[DataSet([[['log', 'a'], ['log', "\nb"]], "[log]\na\nb"], 'a leading line break counts too')]
+    #[DataSet([[['log', "a\r\n"], ['log/n', 'b']], "[log]\na\r\n\nb"], 'CRLF is one line break')]
+    #[DataSet([[['stdout', 'a'], ['stdout', 'b']], "[stdout]\na\nb"], 'stdout has no rules of its own')]
+    #[DataSet([[['stdout/s', 'a'], ['stdout/s', 'b']], "[stdout]\nab"], 'stdout as a stream')]
+    #[DataSet([[['log/s', '.'], ['log/s', '.'], ['log', 'a']], "[log]\n..\na"], 'stream glues')]
+    #[DataSet([[['log/b', 'a'], ['log/s', 'b']], "[log]\na\nb"], 'a block breaks the line after itself')]
+    #[DataSet([[['log', 'a'], ['log/n', 'b'], ['log', 'c']], "[log]\na\n\nb\n\nc"], 'a new block is surrounded by blank lines')]
+    #[DataSet([[['log', 'a'], ['log/s', "\n"], ['log/n', 'b']], "[log]\na\n\nb"], 'breaks add up across messages')]
+    #[DataSet([[['log/n', "\n"], ['log/n', 'b']], "[log]\n\nb"], 'the header line counts as a break')]
+    #[DataSet([[['sql', 'a'], ['sql/c', 'b'], ['sql/c', 'c'], ['sql', 'd']], "[sql]\na\n[sql]\nb\n[sql]\nc\n[sql]\nd"], 'a card never merges')]
+    #[DataSet([[['sql/cs', 'a'], ['sql/cs', 'b']], "[sql]\na\n[sql]\nb"], 'a card overrides separation')]
+    #[DataSet([[['log/t', 'a'], ['log', 'b']], "[log]\na\nb"], 'test-only has no effect')]
+    public function messagesAreJoinedByTheirFlags(array $messages, string $expected): void
+    {
+        $renderer = new ChannelRenderer();
+
+        $out = '';
+        foreach ($messages as [$channel, $content]) {
+            $out .= $renderer->render(self::message($channel, $content));
+        }
+
+        Assert::same(\preg_replace('/(\[\w+\]) [\d:.]+/', '$1', self::stripAnsi($out)), $expected);
     }
 
     public function channelChangeInsertsSeparatorWhenPreviousDidNotEndWithNewline(): void
@@ -176,6 +209,8 @@ final class ChannelRendererTest
      */
     private static function message(string $channel, string $content, float $time = 0.0): Message
     {
-        return new Message($time, $channel, Level::Info, $content);
+        [$name, $flags] = ChannelFlags::split($channel);
+
+        return new Message($time, $name, Level::Info, $content, flags: $flags);
     }
 }

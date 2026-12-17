@@ -19,7 +19,8 @@ final class Testo
     /**
      * Get a PSR-3 logger bound to the given message channel.
      *
-     * @param non-empty-string $channel The name of the message channel to log to.
+     * @param non-empty-string $channel The name of the message channel to log to, optionally with
+     *        rendering flags: `query.sql/c`. See {@see Messenger} for the list of flags.
      */
     public static function logger(string $channel): LoggerInterface
     {

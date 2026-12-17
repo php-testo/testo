@@ -289,9 +289,9 @@ final class TeamcityLogger
      *
      * The channel decides the stream: the dedicated `stderr` channel maps to TeamCity's stderr,
      * everything else to stdout. The content is emitted verbatim — no `[channel] <time>` header is
-     * printed; the channel, severity and timestamp travel as the machine-readable `channel`, `level`
-     * and `time` attributes instead. Must be emitted between this test's `testStarted` and
-     * `testFinished` to nest correctly.
+     * printed; the channel with its flags, severity and timestamp travel as the machine-readable
+     * `channel`, `level` and `time` attributes instead. Must be emitted between this test's
+     * `testStarted` and `testFinished` to nest correctly.
      *
      * @param non-empty-string $name Test name the message belongs to.
      * @param TestIdentity|null $identity Address of the test the output came from, so interleaved output
@@ -303,9 +303,11 @@ final class TeamcityLogger
             return;
         }
 
+        $flags = (string) $message->flags;
+
         # Machine-readable metadata for consumers that understand it; standard parsers ignore it.
         $attributes = [
-            'channel' => $message->channel,
+            'channel' => $flags === '' ? $message->channel : "{$message->channel}/{$flags}",
             'level' => $message->level->value,
             'time' => (string) $message->time,
         ];

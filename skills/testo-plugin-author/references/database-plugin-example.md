@@ -17,8 +17,8 @@ final readonly class DatabasePlugin implements PluginConfigurator
         $container->set($schema, SchemaInterface::class);
 
         // A Messenger channel is a PSR-3 logger; hand it to anything that takes one.
-        // Every query logged during a test lands in that test's own output.
-        $sql = $container->get(Messenger::class)->channel('query.sql');
+        // Every query logged during a test lands in that test's own output; `/c` renders each as its own card.
+        $sql = $container->get(Messenger::class)->channel('query.sql/c');
 
         $pool = new ConnectionPool(logger: $sql);
         $container->set($pool);
@@ -85,4 +85,8 @@ Plugin lessons this encodes:
 - A **custom attribute** (`#[WithoutTransaction]`) lets individual tests opt out of the wrapping.
 - **Route diagnostics through a `Messenger` channel**, not `echo`/`error_log`: the channel is a PSR-3
   `LoggerInterface`, and the hub scopes messages per test — each test's queries show up in its own
-  report block, even when tests interleave.
+  report block, even when tests interleave. Letters after a `/` are rendering flags, not part of the
+  name: `s` glues a message to the previous one, `b` puts it on its own lines, `n` surrounds it with
+  blank lines, `c` renders it as its own card, `t` hides it in views that aggregate several tests.
+  Without flags each message starts on a new line. A reporter reads the bare name from
+  `Message::$channel` and the flags from `Message::$flags`.

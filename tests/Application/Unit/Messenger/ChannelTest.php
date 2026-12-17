@@ -85,6 +85,18 @@ final class ChannelTest
         Assert::same($hub->getMessages()->all()[0]->level, Level::Info);
     }
 
+    public function flagsAreNotPartOfTheMessageChannel(): void
+    {
+        $hub = $this->hub();
+        $hub->channel('query.sql/c')->write('SELECT 1');
+        $hub->channel('query.sql')->write('SELECT 2');
+
+        $messages = $hub->getMessages()->channel('query.sql');
+        Assert::count($messages, 2);
+        Assert::true($messages[0]->flags->card);
+        Assert::false($messages[1]->flags->card);
+    }
+
     private function hub(): MessengerHub
     {
         return new MessengerHub(new SpyDispatcher());
