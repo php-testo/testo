@@ -208,6 +208,32 @@ final class CloverReportTest
         \unlink($path);
     }
 
+    public function blocksWithUnknownEdgesCountAsConditionalsWithoutCondLines(): void
+    {
+        $result = new CoverageResult([
+            '/src/Foo.php' => new FileCoverage('/src/Foo.php', [
+                5 => new LineCoverage(5, LineStatus::Executed),
+            ], [
+                'Foo::bar' => new FunctionCoverage('Foo::bar', [
+                    0 => new BranchCoverage(0, 0, 5, 5, hit: true, out: null, outHit: null),
+                    1 => new BranchCoverage(1, 1, 5, 5, hit: false, out: null, outHit: null),
+                ], []),
+            ]),
+        ]);
+        $path = self::tmpPath();
+
+        (new CloverReport($path))->generate($result);
+
+        $xml = \simplexml_load_file($path);
+        Assert::same((string) $xml->project->file->line['type'], 'stmt');
+        $fileMetrics = $xml->project->file->metrics;
+        Assert::same((string) $fileMetrics['conditionals'], '2');
+        Assert::same((string) $fileMetrics['coveredconditionals'], '1');
+        Assert::same((string) $xml->project->metrics['conditionals'], '2');
+
+        \unlink($path);
+    }
+
     public function noBranchDataKeepsConditionalsAtZero(): void
     {
         $result = new CoverageResult([

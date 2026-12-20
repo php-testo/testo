@@ -106,8 +106,15 @@ on every build — don't rely on it. PCOV is unaffected (it only does `Line` any
 ## turbocov
 
 [turbocov](https://github.com/shipmonk-rnd/turbocov) records a line only the first time it runs in a
-test, so it adds a fraction of PCOV's overhead. It supports `Line` only, needs PHP 8.4 or newer on
-Linux or macOS, and cannot be loaded next to Xdebug or PCOV.
+test, so it adds a fraction of PCOV's overhead. It needs PHP 8.2 or newer on Linux or macOS, and cannot
+be loaded next to Xdebug or PCOV.
+
+turbocov collects `Branch` only when PHP starts with `turbocov.branches=1` (`php.ini` or `-d`, never
+`ini_set()`); without it every level falls back to `Line`. It has no `Path`, which falls back to `Branch`.
+A turbocov branch is a block of code, counted once and covered when it ran, while Xdebug counts each way
+out of a decision. Blocks are the softer measure: an `if` without `else` whose condition was never false
+looks fully covered. Clover counts the blocks in the `conditionals` metrics and Cobertura in
+`branch-rate`, but neither marks a line as a condition for them.
 
 It instruments only the files under `turbocov.collect_paths`, which it reads when PHP compiles a file:
 set it in `php.ini` or with `-d`, never with `ini_set()`. Point it at a root that contains the

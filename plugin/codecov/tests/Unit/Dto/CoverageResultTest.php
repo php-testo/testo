@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Codecov\Unit\Dto;
 
 use Testo\Assert;
+use Testo\Codecov\Covers;
 use Testo\Codecov\Result\CoverageResult;
 use Testo\Codecov\Result\LineStatus;
 use Testo\Test;
@@ -100,6 +101,28 @@ final class CoverageResultTest
         Assert::count($fn->paths, 2);
         Assert::true($fn->paths[0]->hit);
         Assert::false($fn->paths[1]->hit);
+    }
+
+    #[Covers(CoverageResult::class)]
+    public function fromRawDataBranchWithoutEdges(): void
+    {
+        $block = static fn(int $number, int $hit): array => [
+            'op_start' => $number, 'op_end' => $number, 'line_start' => 5, 'line_end' => 6,
+            'hit' => $hit, 'out' => null, 'out_hit' => null,
+        ];
+        $raw = [
+            '/src/Foo.php' => [
+                'lines' => [5 => 1],
+                'functions' => ['Foo::bar' => ['branches' => [0 => $block(0, 1), 1 => $block(1, 0)], 'paths' => []]],
+            ],
+        ];
+
+        $branches = CoverageResult::fromRawData($raw)->files['/src/Foo.php']->functions['Foo::bar']->branches;
+
+        Assert::true($branches[0]->hit);
+        Assert::false($branches[1]->hit);
+        Assert::null($branches[0]->out);
+        Assert::null($branches[0]->outHit);
     }
 
     public function mergeCombinesFiles(): void

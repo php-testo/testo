@@ -10,7 +10,8 @@ use Testo\Codecov\Internal\CoverageDriver;
 use Testo\Codecov\Result\CoverageResult;
 
 /**
- * turbocov-based coverage driver.
+ * turbocov-based coverage driver. Collects lines, and blocks as branches with unknown edges when
+ * {@see branchModeEnabled()}.
  *
  * turbocov instruments only the files listed in the `turbocov.collect_paths` ini setting, at compile
  * time, so that setting bounds what can be reported; the source filter of the run narrows it further
@@ -26,10 +27,12 @@ final readonly class TurbocovDriver implements CoverageDriver
     /**
      * @param list<non-empty-string> $includes
      * @param list<non-empty-string> $excludes
+     * @param bool $branches Whether {@see collect()} reports blocks as branches.
      */
     private function __construct(
         private array $includes = [],
         private array $excludes = [],
+        private bool $branches = false,
     ) {}
 
     public static function create(FinderConfig $src): self
@@ -77,19 +80,38 @@ final readonly class TurbocovDriver implements CoverageDriver
         );
     }
 
+    /**
+     * Whether turbocov records blocks. `turbocov.branches` is read once at PHP startup, so only
+     * `php.ini` or `-d` can turn it on.
+     */
+    public static function branchModeEnabled(): bool
+    {
+        return \filter_var(\ini_get('turbocov.branches'), \FILTER_VALIDATE_BOOL)
+            && \function_exists('turbocov\stop_with_branches');
+    }
+
     #[\Override]
     public function withFilter(FinderConfig $filter): static
     {
-        return self::create($filter);
+        return new self(
+            \array_map(self::normalizePath(...), $filter->includes),
+            \array_map(self::normalizePath(...), $filter->excludes),
+            $this->branches,
+        );
     }
 
     /**
-     * turbocov only supports line coverage. Higher levels silently fall back to Line.
+     * Branch and Path collect blocks as branches when turbocov runs in branch mode; Path has no
+     * counterpart there and falls back to Branch. Without branch mode every level falls back to Line.
      */
     #[\Override]
     public function withLevel(CoverageLevel $level): static
     {
-        return $this;
+        return new self(
+            $this->includes,
+            $this->excludes,
+            $level !== CoverageLevel::Line && self::branchModeEnabled(),
+        );
     }
 
     #[\Override]
@@ -102,9 +124,14 @@ final readonly class TurbocovDriver implements CoverageDriver
     public function collect(): CoverageResult
     {
         # Keyed by every instrumented file compiled or executed since the last stop, with the lines that ran.
-        $executed = \turbocov\stop();
+        if ($this->branches) {
+            ['lines' => $executed, 'branches' => $hitBranches] = \turbocov\stop_with_branches();
+        } else {
+            $executed = \turbocov\stop();
+            $hitBranches = [];
+        }
 
-        $files = \array_keys($executed);
+        $files = \array_keys($executed + $hitBranches);
         $this->includes === [] or $files = \array_values(\array_filter($files, $this->matchesFilter(...)));
         if ($files === []) {
             return CoverageResult::fromRawData([]);
@@ -115,13 +142,51 @@ final readonly class TurbocovDriver implements CoverageDriver
             $data[$file] = \array_replace($lines, $executed[$file] ?? []);
         }
 
+        $this->branches and $data = self::withBranches($data, $hitBranches);
+
         return CoverageResult::fromRawData(UncountedLines::remove(PseudoFile::remove($data)));
     }
 
     #[\Override]
     public function clear(): void
     {
-        \turbocov\stop();
+        $this->branches ? \turbocov\stop_with_branches() : \turbocov\stop();
+    }
+
+    /**
+     * Turns line data into the branch format of {@see CoverageResult::fromRawData()}, with every block of
+     * every function and null edges. A block is numbered by its position in the function's list.
+     *
+     * @param array<string, array<int, int>> $lines
+     * @param array<string, array<string, array<int, int>>> $hit Executed blocks: file => function => number.
+     * @return array<string, array{lines: array<int, int>, functions: array<string, array{branches: array<int, array<string, mixed>>, paths: list<never>}>}>
+     */
+    private static function withBranches(array $lines, array $hit): array
+    {
+        $blocks = \turbocov\get_executable_branches(\array_keys($lines));
+
+        $data = [];
+        foreach ($lines as $file => $fileLines) {
+            $functions = [];
+            foreach ($blocks[$file] ?? [] as $function => $ranges) {
+                $branches = [];
+                foreach ($ranges as $number => [$first, $last]) {
+                    $branches[$number] = [
+                        'op_start' => $number,
+                        'op_end' => $number,
+                        'line_start' => $first,
+                        'line_end' => $last,
+                        'hit' => isset($hit[$file][$function][$number]) ? 1 : 0,
+                        'out' => null,
+                        'out_hit' => null,
+                    ];
+                }
+                $functions[$function] = ['branches' => $branches, 'paths' => []];
+            }
+            $data[$file] = ['lines' => $fileLines, 'functions' => $functions];
+        }
+
+        return $data;
     }
 
     /**
