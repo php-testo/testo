@@ -17,6 +17,10 @@ use Testo\Codecov\Result\CoverageResult;
  * time, so that setting bounds what can be reported; the source filter of the run narrows it further
  * in {@see collect()}.
  *
+ * Left out of coverage: turbocov has one collection window per process, so a run measured by turbocov
+ * loses whatever this driver runs after its own stop, and a test driving it resets the window of the run.
+ *
+ * @codeCoverageIgnore
  * @internal
  */
 final readonly class TurbocovDriver implements CoverageDriver
