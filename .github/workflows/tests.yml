@@ -228,14 +228,25 @@ jobs:
           expect_failure 'contains none of the configured source paths' -d turbocov.collect_paths="$GITHUB_WORKSPACE/tests"
 
       # turbocov instruments only `turbocov.collect_paths`, read at compile time; the source filter
-      # of testo.php narrows it further.
+      # of testo.php narrows it further. Branch mode lets the driver's branch tests run; the report
+      # stays at the line level, like the one of the Xdebug job it is merged with on Codecov.
       - name: Run Tests with Coverage
         env:
           TESTO_CI: 1
         run: >-
           php
+          -d turbocov.branches=1
           -d turbocov.collect_paths="$GITHUB_WORKSPACE/core:$GITHUB_WORKSPACE/plugin:$GITHUB_WORKSPACE/bridge"
           vendor/bin/testo --coverage --coverage-clover=runtime/clover.xml --type=!bench
+
+      # Blocks reach a report only as Clover conditionals, without per-line counts.
+      - name: Collect Branch Coverage
+        env:
+          TESTO_CI: 1
+        run: |
+          php -d turbocov.branches=1 -d turbocov.collect_paths="$GITHUB_WORKSPACE/plugin/codecov" \
+            vendor/bin/testo --coverage --coverage-level=branch --coverage-clover=runtime/clover-branch.xml --suite=Codecov/Unit
+          php -r '$c = (int) simplexml_load_file("runtime/clover-branch.xml")->project->metrics["conditionals"]; echo "conditionals: $c\n"; exit($c > 0 ? 0 : 1);'
 
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v5

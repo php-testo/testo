@@ -275,6 +275,19 @@ final class CoverageFilterTest
         Assert::same($inside->files[$file]->functions['TargetClassA->internalHelper'], $function);
     }
 
+    #[Covers(CoverageFilter::class)]
+    public function blocksOutsideTargetsLoseTheirHitsAndKeepUnknownEdges(): void
+    {
+        $function = new FunctionCoverage('Foo::bar', [0 => new BranchCoverage(0, 0, 3, 3, true, null, null)], []);
+        $coverage = new CoverageResult(['foo.php' => new FileCoverage('foo.php', [], ['Foo::bar' => $function])]);
+
+        $branch = CoverageFilter::apply($coverage, [])->files['foo.php']->functions['Foo::bar']->branches[0];
+
+        Assert::false($branch->hit);
+        Assert::null($branch->outHit);
+        Assert::null($branch->out);
+    }
+
     public function functionWithoutBranchesIsKeptEmpty(): void
     {
         $coverage = new CoverageResult(['foo.php' => new FileCoverage('foo.php', [], ['{main}' => new FunctionCoverage('{main}', [], [])])]);

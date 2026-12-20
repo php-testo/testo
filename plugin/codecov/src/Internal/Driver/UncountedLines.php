@@ -18,6 +18,10 @@ use Testo\Codecov\Internal\IgnoredLines;
  * A branch lying wholly on ignored lines is dropped too, with every path through it and every exit into
  * it, so a decision left with a single exit is no longer a partly covered one.
  *
+ * A branch with unknown edges counts as a block of its own, so it is dropped unless one of its lines
+ * counts: turbocov reports the top-level `return` as a block on the file's last line, which otherwise
+ * stays unexecuted whenever the file was loaded outside a coverage window.
+ *
  * @internal
  */
 final class UncountedLines
@@ -53,6 +57,7 @@ final class UncountedLines
             }
 
             $entry['lines'] = \array_intersect_key($entry['lines'], $counted);
+            isset($entry['functions']) and $entry['functions'] = self::withoutBlocksOff($entry['functions'], $counted);
             $ignored === [] || !isset($entry['functions'])
                 or $entry['functions'] = self::withoutBranchesOn($entry['functions'], $ignored);
             $data[$path] = $entry;
@@ -102,9 +107,9 @@ final class UncountedLines
     }
 
     /**
-     * @param array<array-key, array{branches: array<int, array{line_start: int, line_end: int, out: list<int>, out_hit: list<int>}>, paths: array<array-key, array{path: list<int>}>}> $functions
+     * @param array<array-key, array{branches: array<int, array{line_start: int, line_end: int, out: list<int>|null, out_hit: list<int>|null}>, paths: array<array-key, array{path: list<int>}>}> $functions
      * @param array<int, true> $lines
-     * @return array<array-key, array{branches: array<int, array{line_start: int, line_end: int, out: list<int>, out_hit: list<int>}>, paths: array<array-key, array{path: list<int>}>}>
+     * @return array<array-key, array{branches: array<int, array{line_start: int, line_end: int, out: list<int>|null, out_hit: list<int>|null}>, paths: array<array-key, array{path: list<int>}>}>
      */
     private static function withoutBranchesOn(array $functions, array $lines): array
     {
@@ -119,6 +124,10 @@ final class UncountedLines
 
             $function['branches'] = \array_diff_key($function['branches'], $dropped);
             foreach ($function['branches'] as $id => $branch) {
+                if ($branch['out'] === null || $branch['out_hit'] === null) {
+                    continue;
+                }
+
                 $kept = \array_filter($branch['out'], static fn(int $to): bool => !isset($dropped[$to]));
                 $function['branches'][$id]['out'] = \array_values($kept);
                 $function['branches'][$id]['out_hit'] = \array_values(\array_intersect_key($branch['out_hit'], $kept));
@@ -129,6 +138,36 @@ final class UncountedLines
                 }
             }
             $functions[$name] = $function;
+        }
+
+        return $functions;
+    }
+
+    /**
+     * Drops branches with unknown edges that hold none of the given lines.
+     *
+     * @param array<array-key, array{branches: array<int, array{line_start: int, line_end: int, out: list<int>|null, out_hit: list<int>|null}>, paths: array<array-key, array{path: list<int>}>}> $functions
+     * @param array<int, true> $lines
+     * @return array<array-key, array{branches: array<int, array{line_start: int, line_end: int, out: list<int>|null, out_hit: list<int>|null}>, paths: array<array-key, array{path: list<int>}>}>
+     */
+    private static function withoutBlocksOff(array $functions, array $lines): array
+    {
+        foreach ($functions as $name => $function) {
+            foreach ($function['branches'] as $id => $branch) {
+                if ($branch['out'] !== null && $branch['out_hit'] !== null) {
+                    continue;
+                }
+
+                $start = \min($branch['line_start'], $branch['line_end']);
+                $end = \max($branch['line_start'], $branch['line_end']);
+                $kept = false;
+                for ($line = $start; $line <= $end && !$kept; $line++) {
+                    $kept = isset($lines[$line]);
+                }
+                if (!$kept) {
+                    unset($functions[$name]['branches'][$id]);
+                }
+            }
         }
 
         return $functions;

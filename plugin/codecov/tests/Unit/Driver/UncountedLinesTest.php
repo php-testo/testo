@@ -179,6 +179,49 @@ final class UncountedLinesTest
         Assert::same($result[$file]['functions']['{main}']['paths'], [1 => ['path' => [2, 5], 'hit' => 1]]);
     }
 
+    public function removeDropsBlocksWithUnknownEdgesOffCountedLines(): void
+    {
+        $file = $this->write(self::SOURCE);
+        $block = static fn(int $first, int $last): array => [
+            'op_start' => 0, 'op_end' => 0, 'line_start' => $first, 'line_end' => $last,
+            'hit' => 0, 'out' => null, 'out_hit' => null,
+        ];
+        $edges = self::branch(0, 2, 10, 10, 0, [], []);
+
+        $result = UncountedLines::remove([
+            $file => ['lines' => [7 => 1, 10 => -1], 'functions' => [
+                '{main}' => ['branches' => [0 => $block(10, 10)], 'paths' => []],
+                'Foo::bar' => ['branches' => [0 => $block(6, 8)], 'paths' => []],
+            ]],
+        ]);
+        $xdebug = UncountedLines::remove([
+            $file => ['lines' => [7 => 1, 10 => -1], 'functions' => ['{main}' => ['branches' => [0 => $edges], 'paths' => []]]],
+        ]);
+
+        Assert::same($result[$file]['functions']['{main}']['branches'], []);
+        Assert::count($result[$file]['functions']['Foo::bar']['branches'], 1);
+        Assert::same($xdebug[$file]['functions']['{main}']['branches'], [0 => $edges]);
+    }
+
+    public function removeDropsBlocksWithUnknownEdgesOnIgnoredLines(): void
+    {
+        $file = $this->write("<?php\nif (\$x) {\n    exit(1); // @codeCoverageIgnore\n}\nrun();\n");
+        $block = static fn(int $number, int $line): array => [
+            'op_start' => $number, 'op_end' => $number, 'line_start' => $line, 'line_end' => $line,
+            'hit' => 1, 'out' => null, 'out_hit' => null,
+        ];
+
+        $result = UncountedLines::remove([$file => [
+            'lines' => [2 => 1, 3 => -1, 5 => 1],
+            'functions' => ['{main}' => [
+                'branches' => [0 => $block(0, 2), 1 => $block(1, 3), 2 => $block(2, 5)],
+                'paths' => [],
+            ]],
+        ]]);
+
+        Assert::same($result[$file]['functions']['{main}']['branches'], [0 => $block(0, 2), 2 => $block(2, 5)]);
+    }
+
     /**
      * Raw data is what Xdebug 3.4 (PHP 8.4) or PCOV (PHP 8.5) reports for the source. Xdebug marks dead code
      * `-2` and reports a file's top-level code only when the file loads inside the coverage window; PCOV

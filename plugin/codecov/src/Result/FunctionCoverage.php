@@ -15,7 +15,7 @@ final readonly class FunctionCoverage
         /** @var non-empty-string Function name (e.g. 'MyClass->myMethod' or '{main}'). */
         public string $name,
 
-        /** @var array<int<0, max>, BranchCoverage> Branches indexed by opcode start. */
+        /** @var array<int<0, max>, BranchCoverage> Branches indexed by opcode start, or by block number when edges are unknown. */
         public array $branches,
 
         /** @var list<PathCoverage> All possible execution paths. */
