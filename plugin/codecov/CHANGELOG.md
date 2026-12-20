@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.7](https://github.com/php-testo/testo/compare/codecov-0.2.6...codecov-0.2.7) (2026-12-20)
+
+
+### Features
+
+* **codecov:** add a turbocov coverage driver ([706dc0c](https://github.com/php-testo/testo/commit/706dc0c28a044cad11dc654c9972dafab3ff9eda)), refs [#442](https://github.com/php-testo/testo/issues/442)
+* **codecov:** collect branch coverage with turbocov ([9004ab9](https://github.com/php-testo/testo/commit/9004ab966bc684d388093fa4c3e084f3f6ce0569))
+
 ## [0.2.6](https://github.com/php-testo/testo/compare/codecov-0.2.5...codecov-0.2.6) (2026-11-25)
 
 
