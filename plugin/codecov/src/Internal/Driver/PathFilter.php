@@ -10,6 +10,9 @@ namespace Testo\Codecov\Internal\Driver;
  *
  * Expects `list<non-empty-string> $includes` and `$excludes` built with {@see NormalizePath}.
  *
+ * Left out of coverage with {@see TurbocovDriver}, the driver it runs in.
+ *
+ * @codeCoverageIgnore
  * @internal
  */
 trait PathFilter
