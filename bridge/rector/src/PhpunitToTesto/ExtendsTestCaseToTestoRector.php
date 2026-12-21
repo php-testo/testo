@@ -8,7 +8,9 @@ use PhpParser\Node;
 use PhpParser\Node\Arg;
 use PhpParser\Node\Attribute;
 use PhpParser\Node\AttributeGroup;
+use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\StaticCall;
+use PhpParser\Node\Expr\Variable;
 use PhpParser\Node\Identifier;
 use PhpParser\Node\Name;
 use PhpParser\Node\Name\FullyQualified;
@@ -18,6 +20,7 @@ use PhpParser\Node\Stmt\ClassMethod;
 use PhpParser\Node\Stmt\Expression;
 use PhpParser\Node\Stmt\Trait_;
 use PhpParser\NodeVisitor;
+use PHPStan\Reflection\ClassReflection;
 use PHPStan\Reflection\ReflectionProvider;
 use Rector\BetterPhpDocParser\PhpDocInfo\PhpDocInfo;
 use Rector\BetterPhpDocParser\PhpDocInfo\PhpDocInfoFactory;
@@ -27,7 +30,9 @@ use Rector\Rector\AbstractRector;
 use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
 use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
 use Testo\Bridge\Rector\Internal\DroppedAttributes;
+use Testo\Bridge\Rector\Internal\OriginalTokens;
 use Testo\Bridge\Rector\Internal\PhpDocTagText;
+use Testo\Bridge\Rector\Internal\PhpunitAssertionCall;
 use Testo\Bridge\Rector\Internal\PhpunitTestCaseClass;
 use Testo\Bridge\Rector\Testing\TestRectorFixtures;
 
@@ -42,8 +47,12 @@ use Testo\Bridge\Rector\Testing\TestRectorFixtures;
  *     `TestCase` hooks), since PHP rejects the attribute on a method without a parent declaration.
  *     A method declared by one of the class's interfaces keeps it, as does every method when an
  *     interface cannot be resolved;
- *   - drops the `parent::setUp()`-style call statements that resolve into PHPUnit, since PHP rejects
- *     `parent` in a class without one. A call whose result is used is left for the manual pass.
+ *   - rewrites the `parent::` call statements that resolve into PHPUnit, since PHP rejects `parent`
+ *     in a class without one: a `parent::setUp()`-style hook call, or a call to the PHPUnit method
+ *     its own enclosing method overrides, is dropped, and any other call, such as
+ *     `parent::markTestSkipped()`, becomes `self::`/`$this->` for the skip and expectation rules to
+ *     convert. A call whose result is used is left for the manual pass. An anonymous class that
+ *     extends `TestCase` directly is handled the same way.
  *
  * "Test method" mirrors PHPUnit's own discovery: a method carrying the PHPUnit
  * `#[\PHPUnit\Framework\Attributes\Test]` attribute, a method with a `@test` docblock
@@ -53,20 +62,25 @@ use Testo\Bridge\Rector\Testing\TestRectorFixtures;
  * idempotent — a method that already carries `#[\Testo\Test]` is left as-is.
  *
  * A class that reaches `TestCase` through an intermediate base (`extends RuleTestCase`) keeps its
- * `extends` and its `#[\Override]` attributes — the base is still there, converted on its own —
- * and only gains `#[\Testo\Test]` on its test methods. Without them Testo would not discover the
- * subclass's tests at all. Its `parent::` calls to a PHPUnit method the base does not override are
- * dropped as well. A base that cannot be resolved, or does not lead to `TestCase`, leaves the class
- * untouched.
+ * `extends` — the base is still there, converted on its own — and gains `#[\Testo\Test]` on its test
+ * methods. Without them Testo would not discover the subclass's tests at all. It keeps `#[\Override]`
+ * where the base or one of the class's interfaces declares the method; on a method only PHPUnit
+ * declares, such as a `setUp()` the base does not override, the attribute goes, as it does for a
+ * direct subclass. Its `parent::` calls to a PHPUnit method the base does not override are rewritten
+ * the same way. An anonymous class on such a base is handled alike. A base that cannot be resolved,
+ * or does not lead to `TestCase`, leaves the class untouched.
  *
  * A base from outside the processed paths, such as a framework's test case in vendor, stays a
  * PHPUnit class. Its subclasses are converted all the same, keep their `parent::` calls, and the
  * class extending that base gets `#[\Testo\Skip]` with a reason naming it, until the base is
- * rewritten for Testo.
+ * rewritten for Testo. An anonymous class gets no skip: Testo never discovers it.
  *
  * A trait gets `#[\Testo\Test]` on the same test methods, since the classes that use it are out of
  * sight: a test method a PHPUnit class takes from a trait would otherwise go undiscovered. Abstract
- * methods are skipped; the class implementing one marks it.
+ * methods are skipped; the class implementing one marks it. An abstract method that only restates a
+ * PHPUnit assertion (an `assert*`/`fail` declared on PHPUnit's `Assert`, untyped or returning
+ * `void`/`never`) is removed: its calls convert to Testo, and a using class that no longer extends
+ * `TestCase` would be left with an unimplemented method.
  *
  * Residual: methods are NOT renamed. Keeping `testFoo()` is harmless under Testo (discovery
  * is by attribute, not name), but call-site rewriting / cleanup of the `test` prefix is out
@@ -75,12 +89,30 @@ use Testo\Bridge\Rector\Testing\TestRectorFixtures;
 #[TestRectorFixtures('ExtendsTestCaseToTestoRector')]
 final class ExtendsTestCaseToTestoRector extends AbstractRector
 {
+    use OriginalTokens;
+
+    /**
+     * `TestCase` methods whose `parent::` call only reaches PHPUnit's own plumbing; Testo runs the
+     * overriding method on its own, so the call has nothing left to do.
+     */
+    private const DROPPED_HOOKS = [
+        '__construct',
+        'setup',
+        'teardown',
+        'setupbeforeclass',
+        'teardownafterclass',
+        'assertpreconditions',
+        'assertpostconditions',
+        'onnotsuccessfultest',
+    ];
+
     public function __construct(
         private readonly PhpDocInfoFactory $phpDocInfoFactory,
         private readonly PhpDocTagRemover $phpDocTagRemover,
         private readonly DocBlockUpdater $docBlockUpdater,
         private readonly ReflectionProvider $reflectionProvider,
         private readonly PhpunitTestCaseClass $testCaseClass,
+        private readonly PhpunitAssertionCall $assertionCall,
     ) {}
 
     public function getRuleDefinition(): RuleDefinition
@@ -126,6 +158,15 @@ final class ExtendsTestCaseToTestoRector extends AbstractRector
                 $method->isPublic() && !$method->isAbstract() && $this->markTestMethod($method) and $changed = true;
             }
 
+            $kept = \array_values(\array_filter(
+                $node->stmts,
+                fn(Node $stmt): bool => !$stmt instanceof ClassMethod || !$this->assertionCall->restatesPhpunitAssertion($node, $stmt),
+            ));
+            if (\count($kept) !== \count($node->stmts)) {
+                $node->stmts = $kept;
+                $changed = true;
+            }
+
             return $changed ? $node : null;
         }
 
@@ -136,25 +177,34 @@ final class ExtendsTestCaseToTestoRector extends AbstractRector
 
             # Indirect subclass: the base stays, only discovery needs the attribute.
             $vendorBase = $this->testCaseClass->phpunitBaseFromVendor($node);
+            $base = $vendorBase === null ? $this->testCaseClass->base($node) : null;
+            $interfaces = $this->nodeNameResolver->getNames($node->implements);
             $changed = false;
             foreach ($node->getMethods() as $method) {
                 $method->isPublic() && $this->markTestMethod($method) and $changed = true;
-                $vendorBase === null && $this->removePhpunitParentCalls($node, $method) and $changed = true;
+                $base !== null && $this->rewritePhpunitParentCalls($base, $method) and $changed = true;
+                $base !== null
+                    && $this->overridesPhpunitOnly($base, $method)
+                    && !$this->isDeclaredByInterface($method, $interfaces)
+                    && $this->removeOverrideAttribute($method)
+                    and $changed = true;
             }
 
-            $vendorBase !== null && $vendorBase['direct'] && $this->skipOnVendorBase($node, $vendorBase['name'])
+            $vendorBase !== null && $vendorBase['direct'] && !$node->isAnonymous()
+                && $this->skipOnVendorBase($node, $vendorBase['name'])
                 and $changed = true;
 
             return $changed ? $node : null;
         }
 
+        $base = $this->testCaseClass->base($node);
         $node->extends = null;
 
         $interfaces = $this->nodeNameResolver->getNames($node->implements);
         foreach ($node->getMethods() as $method) {
             $method->isPublic() and $this->markTestMethod($method);
             $this->isDeclaredByInterface($method, $interfaces) or $this->removeOverrideAttribute($method);
-            $this->removePhpunitParentCalls($node, $method);
+            $this->rewritePhpunitParentCalls($base, $method);
         }
 
         return $node;
@@ -192,23 +242,31 @@ final class ExtendsTestCaseToTestoRector extends AbstractRector
     }
 
     /**
-     * Drops the `parent::method()` statements that resolve into PHPUnit, which the converted chain no
-     * longer extends: without a parent PHP rejects `parent` at compile time, and on a converted base
+     * Rewrites the `parent::method()` statements that resolve into PHPUnit, which the converted chain
+     * no longer extends: without a parent PHP rejects `parent` at compile time, and on a converted base
      * the method is gone. A call reaching a method a local base declares stays, as does a call whose
      * result is used. An anonymous class inside the method has a parent of its own and is not entered.
      *
-     * @return bool Whether a call was removed.
+     * Only a call to a `TestCase` hook, or to the PHPUnit method the enclosing one overrides, is
+     * dropped. A PHPUnit assertion becomes an explicit `\PHPUnit\Framework\Assert::` call: the
+     * assertion rules convert the ones Testo maps, and the rest stay valid PHPUnit calls. Any other
+     * call, such as `markTestSkipped()` or `expectException()`, becomes `self::` or `$this->`, the
+     * spelling the skip and expectation rules convert by name; dropping it would silently change what
+     * the test checks.
+     *
+     * Without the base's reflection, as for a class extending `TestCase` directly while PHPUnit cannot
+     * be resolved, every call is taken to reach PHPUnit.
+     *
+     * @return bool Whether a call was changed.
      */
-    private function removePhpunitParentCalls(Class_ $class, ClassMethod $method): bool
+    private function rewritePhpunitParentCalls(?ClassReflection $base, ClassMethod $method): bool
     {
-        $name = $class->namespacedName?->toString();
-        if ($name === null || !$this->reflectionProvider->hasClass($name)) {
-            return false;
-        }
-
-        $parents = $this->reflectionProvider->getClass($name)->getParents();
-        $removed = false;
-        $this->traverseNodesWithCallable($method, static function (Node $node) use ($parents, &$removed): ?int {
+        $native = $base?->getNativeReflection();
+        $changed = false;
+        # Within its own override a rewritten call would reach the override again.
+        $dropped = [...self::DROPPED_HOOKS, $method->name->toLowerString()];
+        $inStatic = $method->isStatic();
+        $this->traverseNodesWithCallable($method, function (Node $node) use ($native, $dropped, $inStatic, &$changed): ?int {
             if ($node instanceof Class_) {
                 return NodeVisitor::DONT_TRAVERSE_CHILDREN;
             }
@@ -223,22 +281,54 @@ final class ExtendsTestCaseToTestoRector extends AbstractRector
             }
 
             $called = $node->expr->name->toString();
-            foreach ($parents as $parent) {
-                $native = $parent->getNativeReflection();
-                if (!\str_starts_with($parent->getName(), 'PHPUnit\\')
-                    && $native->hasMethod($called)
-                    && !\str_starts_with($native->getMethod($called)->getDeclaringClass()->getName(), 'PHPUnit\\')
-                ) {
+            # The base's reflection covers every inherited method. A method no ancestor declares
+            # becomes `$this->` too: a visible call to a missing method rather than a statement that
+            # silently disappears.
+            $static = false;
+            if ($native?->hasMethod($called)) {
+                $declared = $native->getMethod($called);
+                if (!\str_starts_with($declared->getDeclaringClass()->getName(), 'PHPUnit\\')) {
                     return null;
                 }
+
+                $static = $declared->isStatic();
             }
 
-            $removed = true;
+            $changed = true;
+            if ($this->isPhpunitAssertion($node->expr)) {
+                $node->expr->class = new FullyQualified('PHPUnit\\Framework\\Assert');
 
-            return NodeVisitor::REMOVE_NODE;
+                return null;
+            }
+
+            if (\in_array(\strtolower($called), $dropped, true)) {
+                return NodeVisitor::REMOVE_NODE;
+            }
+
+            # A static method has no `$this` to call on.
+            if ($static || $inStatic) {
+                $node->expr->class = new Name('self');
+            } else {
+                $node->expr = new MethodCall(new Variable('this'), $node->expr->name, $node->expr->args);
+            }
+
+            return null;
         });
 
-        return $removed;
+        return $changed;
+    }
+
+    /**
+     * Only a static assertion declared on `Assert` counts; `TestCase` hooks such as
+     * `assertPostConditions()` exist on the instance alone and are dropped as hooks.
+     */
+    private function isPhpunitAssertion(StaticCall $call): bool
+    {
+        $name = \strtolower((string) $this->assertionCall->name($call));
+
+        return (\str_starts_with($name, 'assert') || $name === 'fail')
+            && $this->reflectionProvider->hasClass('PHPUnit\\Framework\\Assert')
+            && $this->reflectionProvider->getClass('PHPUnit\\Framework\\Assert')->hasNativeMethod($name);
     }
 
     /**
@@ -318,19 +408,40 @@ final class ExtendsTestCaseToTestoRector extends AbstractRector
         return false;
     }
 
-    private function removeOverrideAttribute(ClassMethod $method): void
+    /**
+     * Whether the method overrides one that only PHPUnit declares: once the base is detached from
+     * `TestCase`, its `#[\Override]` has no parent method left and PHP rejects the class on load.
+     */
+    private function overridesPhpunitOnly(ClassReflection $base, ClassMethod $method): bool
+    {
+        $native = $base->getNativeReflection();
+        $name = $method->name->toString();
+
+        return $native->hasMethod($name)
+            && \str_starts_with($native->getMethod($name)->getDeclaringClass()->getName(), 'PHPUnit\\');
+    }
+
+    /**
+     * @return bool Whether an `#[\Override]` attribute was removed.
+     */
+    private function removeOverrideAttribute(ClassMethod $method): bool
     {
         # Trim groups in place: a rebuilt group would lose its source position.
+        $removed = false;
         $keptGroups = [];
         foreach ($method->attrGroups as $attrGroup) {
-            $attrGroup->attrs = \array_values(\array_filter(
+            $kept = \array_values(\array_filter(
                 $attrGroup->attrs,
                 fn(Attribute $attr): bool => !$this->isName($attr->name, 'Override'),
             ));
+            \count($kept) === \count($attrGroup->attrs) or $removed = true;
+            $attrGroup->attrs = $kept;
             $attrGroup->attrs === [] or $keptGroups[] = $attrGroup;
         }
 
         $method->attrGroups = $keptGroups;
-        DroppedAttributes::keepFormat($method, $this->file->getOldTokens());
+        DroppedAttributes::keepFormat($method, $this->originalTokens());
+
+        return $removed;
     }
 }

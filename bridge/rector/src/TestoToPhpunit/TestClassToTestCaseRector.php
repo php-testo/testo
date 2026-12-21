@@ -16,6 +16,7 @@ use Rector\Rector\AbstractRector;
 use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
 use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
 use Testo\Bridge\Rector\Internal\DroppedAttributes;
+use Testo\Bridge\Rector\Internal\OriginalTokens;
 use Testo\Bridge\Rector\Testing\TestRectorFixtures;
 
 /**
@@ -42,6 +43,8 @@ use Testo\Bridge\Rector\Testing\TestRectorFixtures;
 #[TestRectorFixtures('TestClassToTestCaseRector')]
 final class TestClassToTestCaseRector extends AbstractRector
 {
+    use OriginalTokens;
+
     /**
      * Lifecycle hooks must never be turned into tests: Testo's locator excludes them from the test
      * set, and a method named setUp/tearDown carrying #[Test] would be run by PHPUnit both as a hook
@@ -51,6 +54,8 @@ final class TestClassToTestCaseRector extends AbstractRector
      * @var list<non-empty-string>
      */
     private const LIFECYCLE_ATTRIBUTES = [
+        # Not a hook, but the same lifecycle attribute keeps an assertion helper out of the test set.
+        'Testo\\Common\\Attribute\\AssertMethod',
         'Testo\\Lifecycle\\BeforeTest',
         'Testo\\Lifecycle\\AfterTest',
         'Testo\\Lifecycle\\BeforeClass',
@@ -162,7 +167,7 @@ final class TestClassToTestCaseRector extends AbstractRector
 
         if ($found) {
             $class->attrGroups = $keptGroups;
-            DroppedAttributes::keepFormat($class, $this->file->getOldTokens());
+            DroppedAttributes::keepFormat($class, $this->originalTokens());
         }
 
         return $found;
@@ -224,6 +229,14 @@ final class TestClassToTestCaseRector extends AbstractRector
 
     private function convertMethodLevelTestAttribute(ClassMethod $method): void
     {
+        # Testo takes a method with a lifecycle attribute out of the tests even when it says #[Test],
+        # so PHPUnit must not run it either.
+        if ($this->hasTestoLifecycleAttribute($method)) {
+            $this->dropTestoTestAttribute($method);
+
+            return;
+        }
+
         $converted = false;
         foreach ($method->attrGroups as $attrGroup) {
             foreach ($attrGroup->attrs as $attr) {
@@ -242,6 +255,36 @@ final class TestClassToTestCaseRector extends AbstractRector
         if ($converted && $method->isStatic()) {
             $method->flags &= ~Modifiers::STATIC;
         }
+    }
+
+    private function hasTestoLifecycleAttribute(ClassMethod $method): bool
+    {
+        foreach ($method->attrGroups as $attrGroup) {
+            foreach ($attrGroup->attrs as $attr) {
+                foreach (self::LIFECYCLE_ATTRIBUTES as $lifecycle) {
+                    if (\str_starts_with($lifecycle, 'Testo\\') && $this->isName($attr->name, $lifecycle)) {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private function dropTestoTestAttribute(ClassMethod $method): void
+    {
+        $kept = [];
+        foreach ($method->attrGroups as $attrGroup) {
+            $attrGroup->attrs = \array_values(\array_filter(
+                $attrGroup->attrs,
+                fn(Attribute $attr): bool => !$this->isName($attr->name, 'Testo\\Test'),
+            ));
+            $attrGroup->attrs === [] or $kept[] = $attrGroup;
+        }
+
+        $method->attrGroups = $kept;
+        DroppedAttributes::keepFormat($method, $this->originalTokens());
     }
 
     private function addPhpUnitTestAttribute(ClassMethod $method): void

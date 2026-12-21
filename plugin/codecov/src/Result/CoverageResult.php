@@ -30,6 +30,8 @@ final readonly class CoverageResult
      * - Line-only: `array<string, array<int, int>>`
      * - Branch/Path: `array<string, array{lines: array<int, int>, functions: array}>`
      *
+     * A branch whose `out` and `out_hit` are null or absent has unknown edges; see {@see BranchCoverage}.
+     *
      * File-level filtering is the driver's responsibility.
      */
     public static function fromRawData(array $rawData): self
@@ -119,8 +121,10 @@ final readonly class CoverageResult
                     lineStart: $branchData['line_start'],
                     lineEnd: $branchData['line_end'],
                     hit: $branchData['hit'] > 0,
-                    out: $branchData['out'],
-                    outHit: \array_map(static fn(int $h): bool => $h > 0, $branchData['out_hit']),
+                    out: $branchData['out'] ?? null,
+                    outHit: isset($branchData['out_hit'])
+                        ? \array_map(static fn(int $h): bool => $h > 0, $branchData['out_hit'])
+                        : null,
                 );
             }
 

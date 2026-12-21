@@ -1,6 +1,6 @@
 ---
 name: testo-run-tests
-description: Run tests with the Testo CLI and act on the result. Use when executing a project's test suite or a subset (one test, one file, one suite, a group), when verifying a change didn't break tests, or when parsing a Testo run report. Triggers: "run the tests", "does it pass", "run only X", "re-run the failing test".
+description: Use only when you are about to run or rerun tests with Testo. Covers test selection, CLI options, and interpreting the result.
 ---
 
 # Running Testo tests
@@ -49,9 +49,10 @@ interface — parse the JSON. When a human also needs terminal output (CI logs),
   `--log-junit` report.
 - `failures` — every failed/errored test with what you need to fix it: the throwable, its
   `previous` chain (`causedBy`), a stack trace trimmed at the test boundary, and captured
-  output (`stdout`, log channels). `test` is the test's FQN, and `--filter='<test>'` reruns exactly
-  that entry. A data-driven test is listed once per failed data set, its FQN ending in
-  `:dataProvider:dataSet` (`App\Tests\UserServiceTest::createsUser:0:2`).
+  output (`stdout`, log channels): consecutive messages of one channel form one entry, a message
+  written with the `c` flag is an entry of its own. `test` is the test's FQN, and
+  `--filter='<test>'` reruns exactly that entry. A data-driven test is listed once per failed data set,
+  its FQN ending in `:dataProvider:dataSet` (`App\Tests\UserServiceTest::createsUser:0:2`).
 - `benchmarks` — present only when the run measured benchmarks (`#[Bench]`), omitted otherwise, so an
   ordinary run's payload is unchanged. One entry per benchmark test — per data set for a repeatable one,
   whose `test` is then the data-set FQN — with `iterations`, the ranked `cases`, and `diagnostics`.
@@ -114,5 +115,13 @@ over-narrow filter — widen it (a typo in `--filter`, a `--path` that matches n
   bare `--log-html` → `runtime/report`),
   `--log-report=` (the full run as a versioned JSON document — the data behind the HTML),
   `--teamcity` — reports for CI and IDEs, not for agent parsing.
+- `--no-progress` — terminal output without the per-test stream (no suite, case or test lines, no
+  dots): only the failure details and the final summary. Pair it with `--log-json=` for a short CI
+  log; `--json`, `--teamcity` and the `--log-*` reports are unaffected.
 - `--config=path/to/testo.php` when the config is not at the project root.
+- In an interactive terminal the default renderer also reports the run's progress and outcome to the
+  terminal itself (OSC 7501 program status, shown in the tab by terminals that support it). It is off
+  for `--json`, `--teamcity`, `--quiet`, `--silent`, `--no-ansi`, `NO_COLOR` and redirected output; set
+  `TESTO_TERMINAL_STATUS=0` to turn it off everywhere. A Composer script (`composer test`) on Windows
+  counts as redirected output: Composer pipes it, so run `vendor/bin/testo` directly to see the status.
 - Full flag list: `vendor/bin/testo --help`.

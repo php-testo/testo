@@ -19,6 +19,7 @@ use Testo\Core\Context\TestInfo;
 use Testo\Core\Context\TestResult;
 use Testo\Core\Definition\CaseDefinition;
 use Testo\Core\Definition\TestDefinition;
+use Testo\Core\Log\ChannelFlags;
 use Testo\Core\Log\Level;
 use Testo\Core\Log\Message;
 use Testo\Core\Log\MessageLog;
@@ -278,6 +279,28 @@ final class DocumentBuilderTest
 
         $rendered = self::documentOf([$test], $recorder)['suites'][0]['cases'][0]['tests'][0];
         Assert::same($rendered['messages'][0]['context']['connection'], '\\stdClass');
+    }
+
+    public function channelFlagsAreStatedByNameAndOnlyWhenSet(): void
+    {
+        $recorder = new Recorder();
+        $info = self::start(self::dispatcher($recorder), 'passingTest');
+
+        $test = new TestResult(
+            info: $info,
+            status: Status::Passed,
+            messages: new MessageLog([
+                new Message(\microtime(true), 'log', Level::Info, 'plain'),
+                new Message(\microtime(true), 'log', Level::Info, 'last wins', flags: new ChannelFlags('bsx')),
+                new Message(\microtime(true), 'log', Level::Info, 'all', flags: new ChannelFlags('tcn')),
+            ]),
+            summary: Summary::forTest(Status::Passed),
+        );
+
+        $messages = self::documentOf([$test], $recorder)['suites'][0]['cases'][0]['tests'][0]['messages'];
+        Assert::false(isset($messages[0]['flags']));
+        Assert::same($messages[1]['flags'], ['stream']);
+        Assert::same($messages[2]['flags'], ['new-block', 'card', 'test-only']);
     }
 
     public function aRunWithoutRecordedStartsHasNoExecutionWindow(): void

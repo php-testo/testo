@@ -95,7 +95,7 @@ final class CoverageFilter
                     $b->lineEnd,
                     false,
                     $b->out,
-                    \array_fill(0, \count($b->outHit), false),
+                    $b->outHit === null ? null : \array_fill(0, \count($b->outHit), false),
                 ),
                 $function->branches,
             ),

@@ -13,9 +13,11 @@ use Testo\Core\Context\CaseResult;
 use Testo\Core\Context\RunResult;
 use Testo\Core\Context\SuiteResult;
 use Testo\Core\Context\TestResult;
+use Testo\Core\Log\ChannelFlags;
 use Testo\Core\Log\Level;
 use Testo\Core\Log\Message;
 use Testo\Core\Log\MessageLog;
+use Testo\Core\Log\Separation;
 use Testo\Core\Value\Status;
 use Testo\Core\Value\Summary;
 use Testo\Data\MultipleResult;
@@ -131,9 +133,28 @@ final readonly class DocumentBuilder
             'content' => $message->content,
         ];
 
+        $flags = self::flags($message->flags);
+        $flags === [] or $data['flags'] = $flags;
         $message->context === [] or $data['context'] = self::scalarMap($message->context);
 
         return $data;
+    }
+
+    /**
+     * Names of the flags in effect, with the letters already interpreted: a consumer of the document
+     * need not know which letter means what, nor which one wins.
+     *
+     * @return list<non-empty-string>
+     */
+    private static function flags(ChannelFlags $flags): array
+    {
+        return \array_keys(\array_filter([
+            'stream' => $flags->separation === Separation::Stream,
+            'block' => $flags->separation === Separation::Block,
+            'new-block' => $flags->separation === Separation::NewBlock,
+            'card' => $flags->card,
+            'test-only' => $flags->testOnly,
+        ]));
     }
 
     /**

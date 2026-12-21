@@ -70,7 +70,8 @@ final readonly class DefaultServicesConfig implements PluginConfigurator
      */
     private function captureOutput(EventListenerCollector $events, Messenger $messenger): void
     {
-        $stdout = $messenger->channel(Messenger::CHANNEL_STDOUT);
+        # A stream: the buffer is flushed on every write, so a printed line may arrive in pieces.
+        $stdout = $messenger->channel(Messenger::CHANNEL_STDOUT . '/s');
 
         # Output buffers are a process-wide stack; remember the level we started at so the
         # matching close drains exactly our buffer (and anything a test left open on top of it).

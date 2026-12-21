@@ -40,6 +40,9 @@ namespace Testo\Codecov\Config;
  * - **PCOV** — only supports {@see Line}. Higher levels silently fall back to Line.
  * - **XDebug** — supports all three levels. Branch and Path require XDebug's
  *   `XDEBUG_CC_BRANCH_CHECK` flag, which adds analysis overhead.
+ * - **turbocov** — supports {@see Line}, and {@see Branch} when PHP starts with `turbocov.branches=1`;
+ *   {@see Path} falls back to Branch. A turbocov branch is a block of code, counted once and covered
+ *   when executed, so an `if` without `else` whose false outcome was never taken still looks covered.
  *
  * Collecting {@see Branch} or {@see Path} inside a fiber (a test under `#[RunInFiber]`) needs XDebug
  * 3.4.5 or newer; older builds corrupt memory and kill the process, so the run is stopped with
@@ -50,12 +53,12 @@ namespace Testo\Codecov\Config;
 enum CoverageLevel
 {
     /**
-     * Track which lines were executed. Supported by both PCOV and XDebug.
+     * Track which lines were executed. Supported by every driver.
      */
     case Line;
 
     /**
-     * Track which branches were taken. XDebug only.
+     * Track which branches were taken. XDebug, and turbocov as blocks.
      *
      * A branch is a possible direction at a decision point: each side of an `if/else`,
      * each `case` in a `switch`, each arm of a `match`, the true/false side of `?:`, etc.

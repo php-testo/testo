@@ -1,5 +1,105 @@
 # Changelog
 
+## [0.10.62](https://github.com/php-testo/testo/compare/0.10.61...0.10.62) (2026-11-25)
+
+
+### Bug Fixes
+
+* **codecov:** count only lines every driver reports for files no test loaded ([5b05dab](https://github.com/php-testo/testo/commit/5b05dabb7be4ad173aa90538ddb96bbfab402bf8))
+* **core:** require `ext-filter` and keep `false` out of environment versions ([a043bd4](https://github.com/php-testo/testo/commit/a043bd4dc0fca379dfd729ca689ff06694e9300c))
+* **skills:** narrow the `testo-run-tests` activation condition ([#453](https://github.com/php-testo/testo/issues/453)) ([63203d1](https://github.com/php-testo/testo/commit/63203d18fc1fc33a4f71746d31329bd379d4df41)), closes [#451](https://github.com/php-testo/testo/issues/451)
+
+## [0.10.61](https://github.com/php-testo/testo/compare/0.10.60...0.10.61) (2026-11-23)
+
+
+### Bug Fixes
+
+* **rector:** convert an anonymous class on a project `TestCase` base ([1ede727](https://github.com/php-testo/testo/commit/1ede7273faf313a4598a938513f86f63fee6e3e8)), closes [#428](https://github.com/php-testo/testo/issues/428)
+* **rector:** drop `#[\Override]` from a project-base subclass method only PHPUnit declares ([8bfa0fe](https://github.com/php-testo/testo/commit/8bfa0fe2f60d36bcb1ebdf6f38c1118ca36f5861))
+* **skills:** quote the `testo-run-tests` description so its frontmatter is valid YAML ([#446](https://github.com/php-testo/testo/issues/446)) ([11e2d1a](https://github.com/php-testo/testo/commit/11e2d1a937611aab9ece43c98b0d9c972349572b))
+
+
+### Documentation
+
+* add the Agent Skills section to README ([9bfe224](https://github.com/php-testo/testo/commit/9bfe224fe0d0d96e064976acea769e926adf51f1))
+
+## [0.10.60](https://github.com/php-testo/testo/compare/0.10.59...0.10.60) (2026-11-19)
+
+
+### Features
+
+* **cli:** add `--no-progress` flag to hide test progress ([#435](https://github.com/php-testo/testo/issues/435)) ([d994276](https://github.com/php-testo/testo/commit/d994276d745c3772a34e6a52900f6b5ba864ffb6)), closes [#433](https://github.com/php-testo/testo/issues/433)
+
+
+### Bug Fixes
+
+* **core:** keep `InterceptorOptions` order constants within 32-bit int ([ca9956d](https://github.com/php-testo/testo/commit/ca9956d93a444d50f749707ba6a18679c4205a3d)), closes [#418](https://github.com/php-testo/testo/issues/418)
+* **core:** keep messages an interceptor attached to the test result ([#437](https://github.com/php-testo/testo/issues/437)) ([3097d72](https://github.com/php-testo/testo/commit/3097d724b18c8d31c751ae55b854b6687ee35345))
+* **error-handler:** log unhandled errors and stack verdicts through the messenger ([#436](https://github.com/php-testo/testo/issues/436)) ([548a7c8](https://github.com/php-testo/testo/commit/548a7c8bd3cc768c048d91e47da46478d9fbf91a))
+* **output:** compute terminal progress shares in float ([98ebeb7](https://github.com/php-testo/testo/commit/98ebeb7fdcf7a5e6c72d5a0df0abcad3e9e580a2))
+* **rector:** convert `parent::` skip and expectation calls instead of dropping them ([a43fe0c](https://github.com/php-testo/testo/commit/a43fe0c5555529e9a9ce119b9980a5275da82f1c))
+* **rector:** rewrite `parent::` calls in an anonymous class detached from `TestCase` ([a43fe0c](https://github.com/php-testo/testo/commit/a43fe0c5555529e9a9ce119b9980a5275da82f1c)), closes [#410](https://github.com/php-testo/testo/issues/410) [#411](https://github.com/php-testo/testo/issues/411)
+
+
+### Documentation
+
+* **skills:** document the interceptor order for event-loop and coroutine plugins ([#439](https://github.com/php-testo/testo/issues/439)) ([568adce](https://github.com/php-testo/testo/commit/568adce47b3a43ee7b85d6399bdeb712b48acbfd))
+
+## [0.10.59](https://github.com/php-testo/testo/compare/0.10.58...0.10.59) (2026-11-17)
+
+
+### Features
+
+* **core:** announce the located suites with `TestSuitesLocated` before the first suite runs ([f697064](https://github.com/php-testo/testo/commit/f6970640c7cef500746eaf6b1b91ddebb1f1ff05))
+* **output:** report terminal program status (OSC 7501) for `run` and `init` ([bd251a4](https://github.com/php-testo/testo/commit/bd251a429788c8be3b76378d2f129d056db8ed5d)), closes [#413](https://github.com/php-testo/testo/issues/413)
+
+
+### Bug Fixes
+
+* **core:** hand suite locator results on as a list ([a0eb45f](https://github.com/php-testo/testo/commit/a0eb45f3c4ea10bb4fd26657066ad5a2dcaf5a7d))
+* **output:** treat `--silent` as quiet, so it turns the terminal status off ([d1ec71d](https://github.com/php-testo/testo/commit/d1ec71d04799514e5b04dc3bddad6088d1907e9a))
+
+## [0.10.58](https://github.com/php-testo/testo/compare/0.10.57...0.10.58) (2026-11-17)
+
+
+### Features
+
+* **rector:** drop `#[AssertMethod]` when converting to PHPUnit ([d8de3ea](https://github.com/php-testo/testo/commit/d8de3ead2c5ecd381838ee83587a4af9915e887d))
+* **rector:** mark custom assertion helpers with `#[AssertMethod]` ([d8de3ea](https://github.com/php-testo/testo/commit/d8de3ead2c5ecd381838ee83587a4af9915e887d))
+
+
+### Bug Fixes
+
+* **output:** trim the stack trace at a function marked with `#[AssertMethod]` ([bc6a75a](https://github.com/php-testo/testo/commit/bc6a75a619f96f52d7890184607ec66af6dcb143))
+* **rector:** bind named arguments in exception expectations and test attributes ([963b837](https://github.com/php-testo/testo/commit/963b8374a4e9e43fc3948c8c44e0d643d8ac8aab))
+* **rector:** bind named assertion arguments by PHPUnit parameter names ([9766dc6](https://github.com/php-testo/testo/commit/9766dc6a5e38961385c6ae7606d7bbb6bebbe9e1))
+* **rector:** leave custom assertion methods unchanged ([ba6e4c5](https://github.com/php-testo/testo/commit/ba6e4c5f4e23bfa82834953834fbf2c6b87b72ac)), closes [#390](https://github.com/php-testo/testo/issues/390)
+* **tokenizer:** count only real brace tokens when locating a declaration's end ([#409](https://github.com/php-testo/testo/issues/409)) ([38692ec](https://github.com/php-testo/testo/commit/38692ec3e59a8fbddce305a9132c62eedde2f9e1))
+
+## [0.10.57](https://github.com/php-testo/testo/compare/0.10.56...0.10.57) (2026-11-15)
+
+
+### Features
+
+* **error-handler:** add `#[ExpectErrorHandlerChange]` ([4cb0fc4](https://github.com/php-testo/testo/commit/4cb0fc438dd3b27a84e649859906e1f19d4aa01d))
+* **error-handler:** add `#[WithoutErrorHandler]` to opt a test out of the plugin ([49aaa3d](https://github.com/php-testo/testo/commit/49aaa3da49675f713d167e90f9bbfaf29a2bdcf7))
+* **error-handler:** add the error-handler plugin capturing PHP errors per test ([#73](https://github.com/php-testo/testo/issues/73)) ([f5d0052](https://github.com/php-testo/testo/commit/f5d00520df75aa137ac5a17105861acc9c31aad5))
+* **error-handler:** forward errors to the previous handler and police the handler stack per test ([4cb0fc4](https://github.com/php-testo/testo/commit/4cb0fc438dd3b27a84e649859906e1f19d4aa01d))
+* **error-handler:** register the plugin by default when the package is installed ([50d4ddd](https://github.com/php-testo/testo/commit/50d4ddd50820307573d7d738da0fa537e8017bf0))
+
+
+### Bug Fixes
+
+* **bridge-rector:** support Rector 2.8 ([c389900](https://github.com/php-testo/testo/commit/c389900d2bb7c7a9b05d78eaf4051634fc30d36c))
+
+
+### Documentation
+
+* add the OpenIDE Marketplace plugin link to README ([#406](https://github.com/php-testo/testo/issues/406)) ([5669639](https://github.com/php-testo/testo/commit/5669639d795e0ebdca938dcf2c084d970b76ca14))
+* fix the downloads badge label ([a987667](https://github.com/php-testo/testo/commit/a98766726d68511f521e37118f144d54d0e25fdb))
+* **skills:** add the testo-php-errors skill ([d0e5058](https://github.com/php-testo/testo/commit/d0e505874d7026cc953badc40265cbb97dd26c98))
+* **spec:** add a spec for regrouping skills by direction ([316cc10](https://github.com/php-testo/testo/commit/316cc105f28a424b55e579d05cb0d25a472d6462))
+
 ## [0.10.56](https://github.com/php-testo/testo/compare/0.10.55...0.10.56) (2026-10-13)
 
 

@@ -23,6 +23,23 @@ use Testo\Event\Message\MessageReceived;
  * adds a *mergeable* branch on top of the active scope: its messages fold into the parent only
  * if committed, so a repeated or retried execution can keep one attempt and drop the rest.
  *
+ * # Channel flags
+ *
+ * Wherever a channel is named, single-letter flags may follow it after a `/`: `query.sql/c`. They tell
+ * human-facing output how to render the messages written that way and are not part of the name —
+ * `query.sql` and `query.sql/c` are one channel. A channel name therefore cannot contain a `/`.
+ *
+ * | Flag | Name      | Effect                                                                      |
+ * |------|-----------|-----------------------------------------------------------------------------|
+ * | `s`  | stream    | Glued to the previous message as is: progress dots, a line built piecewise. |
+ * | `b`  | block     | At least one line break before and after the message.                       |
+ * | `n`  | new block | A blank line before and after the message.                                  |
+ * | `c`  | card      | Rendered on its own, never merged with its neighbours: one SQL query each.  |
+ * | `t`  | test-only | Hidden in views that aggregate several tests.                               |
+ *
+ * Without flags a message starts on a new line. Flags combine in any order (`app.log/tn`); of `s`, `b`
+ * and `n` the last one wins, and `c` overrides all three. Unknown letters have no effect.
+ *
  * This interface is meant to be **consumed, not implemented** by userland code: inject or
  * type-hint it to talk to the messenger. The implementation is provided by the framework
  * ({@see \Testo\Application\Internal\MessengerHub}) — new methods may be added in minor releases,
@@ -41,6 +58,7 @@ interface Messenger
 
     /**
      * Channel for native output captured from test code and the pipeline (echo, print, var_dump, ...).
+     * Testo writes it with the `s` flag, as a stream.
      *
      * @var non-empty-string
      */
@@ -60,7 +78,7 @@ interface Messenger
      * Builds a {@see Message}, stores it in the active scope's buffer and announces it via a
      * {@see MessageReceived} event (the global firehose — fired once per write, regardless of scope).
      *
-     * @param non-empty-string $channel
+     * @param non-empty-string $channel Channel name, optionally with flags: `app.log/n`. See {@see Messenger}.
      * @param non-empty-string $content
      * @param array<string, mixed> $context Structured context attached to the message.
      */
@@ -69,7 +87,9 @@ interface Messenger
     /**
      * Obtain a channel-bound writer handle.
      *
-     * @param non-empty-string $name
+     * @param non-empty-string $name Channel name, optionally with flags that apply to every message written
+     *        through the handle: `query.sql/c` renders each one as its own card. See {@see Messenger} for the
+     *        list of flags.
      */
     public function channel(string $name): Channel;
 

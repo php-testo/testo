@@ -18,6 +18,7 @@ use Rector\Rector\AbstractRector;
 use Symplify\RuleDocGenerator\ValueObject\CodeSample\CodeSample;
 use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
 use Testo\Bridge\Rector\Internal\DroppedAttributes;
+use Testo\Bridge\Rector\Internal\OriginalTokens;
 use Testo\Bridge\Rector\Internal\ProcessedClasses;
 use Testo\Bridge\Rector\Testing\TestRectorFixtures;
 
@@ -48,10 +49,13 @@ use Testo\Bridge\Rector\Testing\TestRectorFixtures;
 #[TestRectorFixtures('ClassLevelTestAttributeRector')]
 final class ClassLevelTestAttributeRector extends AbstractRector
 {
+    use OriginalTokens;
+
     private const TEST = 'Testo\\Test';
 
     /** Attributes whose methods the lifecycle plugin excludes from the class-level selection. */
     private const LIFECYCLE = [
+        'Testo\\Common\\Attribute\\AssertMethod',
         'Testo\\Lifecycle\\BeforeTest',
         'Testo\\Lifecycle\\AfterTest',
         'Testo\\Lifecycle\\BeforeClass',
@@ -284,7 +288,7 @@ final class ClassLevelTestAttributeRector extends AbstractRector
             }
 
             $method->attrGroups = $kept;
-            DroppedAttributes::keepFormat($method, $this->file->getOldTokens());
+            DroppedAttributes::keepFormat($method, $this->originalTokens());
         }
     }
 }

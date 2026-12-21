@@ -12,8 +12,8 @@ use Testo\Output\Terminal\Renderer\Style;
  *
  * Keeps track of the active channel and prints a colored channel header — the channel name in a
  * stable, name-derived color, followed by the (dimmed) time of the channel's first message — only
- * when the channel changes. Consecutive messages of the same channel are appended verbatim, with
- * no header and no inserted line breaks. The header is kept on its own line.
+ * when the channel changes or a message is a card. Consecutive messages of the same channel share the
+ * header and are joined by {@see MessageJoiner}.
  *
  * Stateful, and scoped to one block of output rather than to the stream: interleaved tests each get
  * their own instance, so a block always opens with a fresh header and never inherits another test's
@@ -23,30 +23,18 @@ use Testo\Output\Terminal\Renderer\Style;
  *
  * @internal
  */
-final class ChannelRenderer
+final readonly class ChannelRenderer
 {
-    /**
-     * Channel of the last rendered message, i.e. whose header is currently open; `null` before the
-     * first message / after a reset.
-     *
-     * @var non-empty-string|null
-     */
-    private ?string $lastChannel = null;
+    private MessageJoiner $joiner;
 
-    /**
-     * Whether the last rendered content ended on a newline, so a header can be kept on its own line
-     * without inserting blank lines.
-     *
-     * Only tracks content this renderer produced. Callers write other things to the same sink — a
-     * test's result line, a batch header — which is why {@see reset()} restores the assumption: it is
-     * called at a boundary the caller has just terminated with a newline of its own.
-     */
-    private bool $lastEndedWithNewline = true;
+    public function __construct()
+    {
+        $this->joiner = new MessageJoiner();
+    }
 
     public function reset(): void
     {
-        $this->lastChannel = null;
-        $this->lastEndedWithNewline = true;
+        $this->joiner->reset();
     }
 
     /**
@@ -54,20 +42,12 @@ final class ChannelRenderer
      */
     public function render(Message $message): string
     {
-        $channel = $message->channel;
-        $content = $message->content;
+        // Read before joining, which moves the joiner past the message.
+        $atLineStart = $this->joiner->atLineStart();
+        $prefix = $this->joiner->join($message)
+            ?? ($atLineStart ? '' : "\n") . self::header($message->channel, $message->time) . "\n";
 
-        if ($channel === $this->lastChannel) {
-            $this->lastEndedWithNewline = \str_ends_with($content, "\n");
-            return $content;
-        }
-
-        // Keep the header on its own line: break only if the previous content didn't already.
-        $separator = $this->lastEndedWithNewline ? '' : "\n";
-        $this->lastChannel = $channel;
-        $this->lastEndedWithNewline = \str_ends_with($content, "\n");
-
-        return $separator . self::header($channel, $message->time) . "\n" . $content;
+        return $prefix . $message->content;
     }
 
     /**

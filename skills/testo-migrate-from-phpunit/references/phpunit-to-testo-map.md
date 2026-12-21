@@ -7,11 +7,19 @@ row by hand. When in doubt about an attribute, read its class in the installed `
 Testo is similar in spirit to PHPUnit but **not source-compatible**. Never run a blind regex pass —
 the assertion **argument order flips** (see the pitfalls), and discovery is attribute-based.
 
+Rector converts assertion methods only when their declaring class resolves to PHPUnit's `Assert`
+or `TestCase`. Keep PHPUnit available during migration; custom, overridden, magic and unresolved
+methods remain untouched. Calls in a helper trait convert unless the trait implements or intercepts
+that method itself, or requires an abstract version that returns a value. Convert a base class together with its subclasses: once a base is detached from
+`TestCase`, a later run no longer converts its subclasses' assertions. A custom `assert*` helper that
+asserts gains `#[\Testo\Common\Attribute\AssertMethod]`, which trims the failure trace to the
+helper's frame; a test method is never marked, since Testo would stop running it.
+
 ## Which rows Rector handles
 
 | Handled automatically by the `phpunit-to-testo` Rector set | Needs AI/human work (no faithful rule) |
 |---|---|
-| `extends TestCase` removed + `#[Test]` on test methods (also in subclasses of a project base), assert calls (+ arg-order swap), `expectException` with its message (`withMessageContaining`), regex message (`withMessageMatchingRegex`) and code, `markTestSkipped`, `setUp`/`tearDown` → attributes, `@dataProvider`/`#[DataProvider]`, `@group`/`#[Group]`, `#[CoversClass]` → `#[Covers]`, `#[DoesNotPerformAssertions]`, with a mock set added: `createMock`/`createStub` (+ intersection, `getMockBuilder(…)->disableOriginalConstructor()->getMock()`) + `expects`/`method`/`will*`/`with` constraints → Double (`phpunit-to-double`) or Mockery (`phpunit-to-mockery`) | tests inherited from a PHPUnit base class in `vendor/`, the mock forms with no Double/Mockery target (`prophesize`, `getMockForAbstractClass`, `addMethods`, `withConsecutive`, a variable invocation matcher), `assertThat` constraints |
+| `extends TestCase` removed + `#[Test]` on test methods (also in subclasses of a project base), assert calls (+ arg-order swap, named arguments), `expectException` with its message (`withMessageContaining`), regex message (`withMessageMatchingRegex`) and code, `markTestSkipped`, `setUp`/`tearDown` → attributes, `@dataProvider`/`#[DataProvider]`, `@group`/`#[Group]`, `#[CoversClass]` → `#[Covers]`, `#[DoesNotPerformAssertions]`, with a mock set added: `createMock`/`createStub` (+ intersection, `getMockBuilder(…)->disableOriginalConstructor()->getMock()`) + `expects`/`method`/`will*`/`with` constraints → Double (`phpunit-to-double`) or Mockery (`phpunit-to-mockery`) | tests inherited from a PHPUnit base class in `vendor/`, the mock forms with no Double/Mockery target (`prophesize`, `getMockForAbstractClass`, `addMethods`, `withConsecutive`, a variable invocation matcher), `assertThat` constraints, assert calls, `expect*` calls and `#[Repeat]`/`#[Retry]`/`#[CoversClass]`/`#[DataProvider]` whose named arguments cannot bind (unknown name, missing argument) or that unpack `...$args` |
 
 > The left column is mechanical; the right column is why **every** migration ends with an AI/human
 > pass and a test-count check against the PHPUnit run.

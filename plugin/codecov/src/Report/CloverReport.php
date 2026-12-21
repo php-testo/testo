@@ -96,11 +96,11 @@ final readonly class CloverReport implements CoverageReport
 
         $statements = 0;
         $covered = 0;
-        $conditionals = 0;
-        $coveredConditionals = 0;
 
-        // Only decision points count as conditionals, so the file metrics equal
-        // the sum of truecount/falsecount over the cond lines written below.
+        // Of the branches with known edges only decision points count as conditionals, so they equal
+        // the sum of truecount/falsecount over the cond lines written below. Blocks with unknown edges
+        // have no cond line and count once each.
+        [$conditionals, $coveredConditionals] = BranchCoverageAggregator::countBlocks($fileCoverage);
         $lineBranches = BranchCoverageAggregator::buildLineBranchMap($fileCoverage);
         foreach ($lineBranches as [$branchTotal, $branchCovered]) {
             $conditionals += $branchTotal;

@@ -57,7 +57,7 @@ final class ChannelStreamingTest
 
         // A `testStdOut` outside the test's own start/finish pair lands on no node in the IDE's run tree.
         Assert::string($inside)
-            ->contains("##teamcity[testStdOut name='writesAndPasses' out='printed while passing|n' channel='stdout'")
+            ->contains("##teamcity[testStdOut name='writesAndPasses' out='printed while passing|n' channel='stdout/s'")
             ->contains("##teamcity[testStdOut name='writesAndPasses' out='logged while passing|n' channel='" . ChannelCase::CHANNEL . "'");
     }
 

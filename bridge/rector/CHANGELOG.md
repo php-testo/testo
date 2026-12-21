@@ -1,5 +1,53 @@
 # Changelog
 
+## [0.3.7](https://github.com/php-testo/testo/compare/bridge-rector-0.3.6...bridge-rector-0.3.7) (2026-11-23)
+
+
+### Bug Fixes
+
+* **rector:** convert an anonymous class on a project `TestCase` base ([1ede727](https://github.com/php-testo/testo/commit/1ede7273faf313a4598a938513f86f63fee6e3e8)), closes [#428](https://github.com/php-testo/testo/issues/428)
+* **rector:** drop `#[\Override]` from a project-base subclass method only PHPUnit declares ([8bfa0fe](https://github.com/php-testo/testo/commit/8bfa0fe2f60d36bcb1ebdf6f38c1118ca36f5861))
+
+## [0.3.6](https://github.com/php-testo/testo/compare/bridge-rector-0.3.5...bridge-rector-0.3.6) (2026-11-19)
+
+
+### Bug Fixes
+
+* **rector:** convert `parent::` skip and expectation calls instead of dropping them ([a43fe0c](https://github.com/php-testo/testo/commit/a43fe0c5555529e9a9ce119b9980a5275da82f1c))
+* **rector:** rewrite `parent::` calls in an anonymous class detached from `TestCase` ([a43fe0c](https://github.com/php-testo/testo/commit/a43fe0c5555529e9a9ce119b9980a5275da82f1c)), closes [#410](https://github.com/php-testo/testo/issues/410) [#411](https://github.com/php-testo/testo/issues/411)
+
+## [0.3.5](https://github.com/php-testo/testo/compare/bridge-rector-0.3.4...bridge-rector-0.3.5) (2026-11-17)
+
+
+### Features
+
+* **rector:** drop `#[AssertMethod]` when converting to PHPUnit ([d8de3ea](https://github.com/php-testo/testo/commit/d8de3ead2c5ecd381838ee83587a4af9915e887d))
+* **rector:** mark custom assertion helpers with `#[AssertMethod]` ([d8de3ea](https://github.com/php-testo/testo/commit/d8de3ead2c5ecd381838ee83587a4af9915e887d))
+
+
+### Bug Fixes
+
+* **rector:** bind named arguments in exception expectations and test attributes ([963b837](https://github.com/php-testo/testo/commit/963b8374a4e9e43fc3948c8c44e0d643d8ac8aab))
+* **rector:** bind named assertion arguments by PHPUnit parameter names ([9766dc6](https://github.com/php-testo/testo/commit/9766dc6a5e38961385c6ae7606d7bbb6bebbe9e1))
+* **rector:** leave custom assertion methods unchanged ([ba6e4c5](https://github.com/php-testo/testo/commit/ba6e4c5f4e23bfa82834953834fbf2c6b87b72ac)), closes [#390](https://github.com/php-testo/testo/issues/390)
+
+## [0.3.4](https://github.com/php-testo/testo/compare/bridge-rector-0.3.3...bridge-rector-0.3.4) (2026-11-15)
+
+
+### Features
+
+* **bridge-rector:** convert `#[WithoutErrorHandler]` in both directions ([68482c4](https://github.com/php-testo/testo/commit/68482c4c33592f00b40cf3bcfb1da74ae02881b5))
+
+
+### Bug Fixes
+
+* **bridge-rector:** support Rector 2.8 ([c389900](https://github.com/php-testo/testo/commit/c389900d2bb7c7a9b05d78eaf4051634fc30d36c))
+
+
+### Documentation
+
+* **bridge-rector:** record `#[ExpectErrorHandlerChange]` as unconvertible ([68482c4](https://github.com/php-testo/testo/commit/68482c4c33592f00b40cf3bcfb1da74ae02881b5))
+
 ## [0.3.3](https://github.com/php-testo/testo/compare/bridge-rector-0.3.2...bridge-rector-0.3.3) (2026-09-29)
 
 

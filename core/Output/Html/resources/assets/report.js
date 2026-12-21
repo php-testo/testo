@@ -71,17 +71,22 @@
         'retry': '#fab219'
     };
 
-    /**
-     * Channels whose messages are chunks of one byte stream, not discrete records. Output capture writes
-     * a chunk per flush, so a bare `echo` is not a "message": giving each its own row, timestamp and level
-     * shreds a single line of output across the log. A streaming channel is reassembled instead —
-     * consecutive chunks join into a continuous run, a chunk ending in a newline closes the block the next
-     * one opens after, and any other channel wedging in splits the run where it lands. Each chunk stays a
-     * hoverable element carrying its own arrival time and level.
-     */
-    var STREAMING_CHANNELS = {'stdout': true, 'stderr': true};
+    function hasFlag(m, flag) { return (m.flags || []).indexOf(flag) >= 0; }
 
-    function isStreaming(name) { return STREAMING_CHANNELS[name] === true; }
+    /** The message asks for a row of its own, which the messages around it must not join either. */
+    function isSeparate(m) { return hasFlag(m, 'card') || hasFlag(m, 'block') || hasFlag(m, 'new-block'); }
+
+    /**
+     * The message is a chunk of a byte stream, not a discrete record. Output capture writes a chunk per
+     * flush, so a bare `echo` is not a "message": giving each its own row, timestamp and level shreds a
+     * single line of output across the log. A stream is reassembled instead — consecutive chunks join into
+     * a continuous run, a chunk ending in a newline closes the block the next one opens after, and any
+     * other channel wedging in splits the run where it lands. Each chunk stays a hoverable element
+     * carrying its own arrival time and level.
+     */
+    function isStreaming(m) {
+        return hasFlag(m, 'stream') && !isSeparate(m);
+    }
 
     /* ------------------------------------------------------------------ helpers */
 
@@ -178,6 +183,11 @@
         (messages || []).forEach(function (m) {
             var channel = model.channels[m.channel]
                 || (model.channels[m.channel] = decorateChannel(m.channel, 0));
+            // The model's messages feed the views over the whole run; the test's own view reads the test.
+            if (hasFlag(m, 'test-only')) {
+                channel.testOnly = true;
+                return;
+            }
             channel.count++;
             model.messages.push({
                 seq: model.messages.length,
@@ -185,6 +195,7 @@
                 channel: m.channel,
                 level: m.level,
                 content: m.content,
+                flags: m.flags,
                 test: test,
                 attempt: attempt
             });
@@ -795,7 +806,7 @@
                     + (a.messages && a.messages.length
                         ? '<details class="fold" style="margin-top:8px"><summary>Output of this attempt</summary>'
                         + logHtml(a.messages.map(function (m) {
-                            return {time: m.time, channel: m.channel, level: m.level, content: m.content};
+                            return {time: m.time, channel: m.channel, level: m.level, content: m.content, flags: m.flags};
                         }), false) + '</details>' : '')
                     + '</div>';
             }).join('') + '</div></div>';
@@ -873,27 +884,23 @@
     }
 
     function logHtml(lines, withTest) {
-        // Group the ordered run: a maximal run of one streaming channel becomes a single reassembled row,
-        // everything else stays one row per message. A message of any other channel ends the run in
-        // progress, so the next chunk of the stream opens a fresh row where the interruption landed.
+        // Group the ordered run: a streaming message joins the row of its channel right before it, and the
+        // row becomes a reassembled stream; everything else opens a row of its own. A message of any other
+        // channel ends the row in progress, so the next chunk opens a fresh one where the interruption landed.
         var groups = [];
-        var stream = null;
         lines.forEach(function (m) {
-            if (isStreaming(m.channel) && stream && stream.channel === m.channel) {
-                stream.chunks.push(m);
+            var last = groups[groups.length - 1];
+            if (isStreaming(m) && last && last.channel === m.channel && !isSeparate(last.chunks[0])) {
+                last.chunks.push(m);
                 return;
             }
-            if (isStreaming(m.channel)) {
-                stream = {channel: m.channel, chunks: [m]};
-                groups.push({stream: stream});
-                return;
-            }
-            stream = null;
-            groups.push({line: m});
+            groups.push({channel: m.channel, chunks: [m]});
         });
 
         return '<div class="log">' + groups.map(function (g) {
-            return g.stream ? streamHtml(g.stream, withTest) : lineHtml(g.line, withTest);
+            return g.chunks.length > 1 || isStreaming(g.chunks[0])
+                ? streamHtml(g, withTest)
+                : lineHtml(g.chunks[0], withTest);
         }).join('') + '</div>';
     }
 
@@ -1000,7 +1007,10 @@
             return true;
         });
 
-        var names = Object.keys(model.channels).sort();
+        // A channel with nothing but test-only messages has nothing to pick here.
+        var names = Object.keys(model.channels).filter(function (name) {
+            return model.channels[name].count > 0 || !model.channels[name].testOnly;
+        }).sort();
 
         return '<div class="filters">'
             + '<input type="search" id="c-q" placeholder="Search output…" value="' + esc(route.params.q || '') + '">'

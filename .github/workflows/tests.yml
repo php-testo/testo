@@ -68,13 +68,49 @@ jobs:
           dependency-versions: ${{ matrix.dependencies }}
           paths: core plugin bridge tests testo.php
 
-      # Bin tools carry deps with a higher PHP floor than the matrix (e.g. tools/double).
+      # Bin tools carry deps with a higher PHP floor than the matrix (e.g. vendor-bin/double).
       # They install everywhere but only load where the platform allows, so ignore the check.
       - name: Install bin tools
         run: composer bin all install --ignore-platform-req=php
 
       - name: Run Tests
         run: composer test:ci
+
+  ci-32bit:
+    runs-on: ubuntu-latest
+    name: Tests PHP8.4-32bit
+
+    steps:
+
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Resolve root package version
+        run: echo "COMPOSER_ROOT_VERSION=$(jq -r '.["."]' resources/version.json)" >> "$GITHUB_ENV"
+
+      # Dependencies are installed by a 64-bit PHP of the same version: the runner's actions do not
+      # run inside an i386 container, and the vendor code is the same for both.
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: 8.4
+          coverage: none
+
+      - name: Install Composer dependencies
+        uses: ramsey/composer-install@v3
+        with:
+          dependency-versions: highest
+
+      - name: Install bin tools
+        run: composer bin all install --ignore-platform-req=php
+
+      # Rector itself packs 64-bit values, so its fixtures cannot run on 32-bit PHP.
+      - name: Run Tests on 32-bit PHP
+        run: >-
+          docker run --rm --platform linux/386
+          -v "$PWD":/app -w /app -e TESTO_CI=1
+          php:8.4-cli
+          sh -c 'php -r "echo PHP_INT_SIZE * 8, \" bit\n\"; exit(PHP_INT_SIZE === 4 ? 0 : 1);" && php vendor/bin/testo --type=!rector-fixture'
 
   code-coverage:
     runs-on: ubuntu-latest
@@ -107,6 +143,110 @@ jobs:
 
       - name: Run Tests with Coverage
         run: composer test:cc
+
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v5
+        with:
+          files: runtime/clover.xml
+          disable_search: true
+          token: ${{ secrets.CODECOV_TOKEN }}
+
+  code-coverage-turbocov:
+    runs-on: ubuntu-latest
+    name: Code Coverage (turbocov)
+    concurrency:
+      group: code-coverage-turbocov-${{ github.ref }}
+      cancel-in-progress: true
+
+    steps:
+
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Resolve root package version
+        run: echo "COMPOSER_ROOT_VERSION=$(jq -r '.["."]' resources/version.json)" >> "$GITHUB_ENV"
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: 8.5
+          coverage: none
+          tools: pie
+          ini-values: opcache.enable_cli=0
+
+      - name: Resolve turbocov build key
+        id: turbocov
+        run: |
+          echo "version=$(curl -fsSL https://repo.packagist.org/p2/shipmonk/turbocov.json | jq -r '.packages["shipmonk/turbocov"][0].version')" >> "$GITHUB_OUTPUT"
+          echo "php=$(php -r 'echo PHP_VERSION;')" >> "$GITHUB_OUTPUT"
+
+      - name: Cache turbocov build
+        id: turbocov-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.turbocov
+          key: turbocov-${{ runner.os }}-php${{ steps.turbocov.outputs.php }}-${{ steps.turbocov.outputs.version }}
+
+      - name: Build turbocov
+        if: steps.turbocov-cache.outputs.cache-hit != 'true'
+        run: |
+          sudo pie install "shipmonk/turbocov:${{ steps.turbocov.outputs.version }}"
+          mkdir -p ~/.turbocov
+          cp "$(php-config --extension-dir)/turbocov.so" ~/.turbocov/
+
+      # One ini for both a fresh build and a cache hit; whatever PIE enabled is replaced by it.
+      - name: Enable turbocov
+        run: |
+          scan="$(php -r 'echo PHP_CONFIG_FILE_SCAN_DIR;')"
+          sudo rm -f "$scan"/*turbocov*.ini
+          echo "extension=$HOME/.turbocov/turbocov.so" | sudo tee "$scan/99-turbocov.ini"
+          php --ri turbocov
+
+      - name: Install Composer dependencies
+        uses: ramsey/composer-install@v3
+        with:
+          dependency-versions: highest
+
+      - name: Install bin tools
+        run: composer bin all install --ignore-platform-req=php
+
+      # A loaded turbocov that cannot collect the sources must abort a mandatory coverage run with
+      # its reason instead of writing an empty report.
+      - name: Reject a turbocov that cannot collect
+        env:
+          TESTO_CI: 1
+        run: |
+          expect_failure() {
+            local message=$1; shift
+            if php "$@" vendor/bin/testo --coverage --suite=Codecov/Unit > /tmp/run.log 2>&1; then
+              cat /tmp/run.log; echo "Expected the run to fail with: $message"; exit 1
+            fi
+            # Console output wraps long messages, so whitespace is collapsed before the search.
+            tr -s "[:space:]" " " < /tmp/run.log | grep -qF "$message" || { cat /tmp/run.log; exit 1; }
+          }
+          expect_failure 'turbocov.collect_paths is not set'
+          expect_failure 'contains none of the configured source paths' -d turbocov.collect_paths="$GITHUB_WORKSPACE/tests"
+
+      # turbocov instruments only `turbocov.collect_paths`, read at compile time; the source filter
+      # of testo.php narrows it further. Branch mode lets the driver's branch tests run; the report
+      # stays at the line level, like the one of the Xdebug job it is merged with on Codecov.
+      - name: Run Tests with Coverage
+        env:
+          TESTO_CI: 1
+        run: >-
+          php
+          -d turbocov.branches=1
+          -d turbocov.collect_paths="$GITHUB_WORKSPACE/core:$GITHUB_WORKSPACE/plugin:$GITHUB_WORKSPACE/bridge"
+          vendor/bin/testo --coverage --coverage-clover=runtime/clover.xml --type=!bench
+
+      # Blocks reach a report only as Clover conditionals, without per-line counts.
+      - name: Collect Branch Coverage
+        env:
+          TESTO_CI: 1
+        run: |
+          php -d turbocov.branches=1 -d turbocov.collect_paths="$GITHUB_WORKSPACE/plugin/codecov" \
+            vendor/bin/testo --coverage --coverage-level=branch --coverage-clover=runtime/clover-branch.xml --suite=Codecov/Unit
+          php -r '$c = (int) simplexml_load_file("runtime/clover-branch.xml")->project->metrics["conditionals"]; echo "conditionals: $c\n"; exit($c > 0 ? 0 : 1);'
 
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v5

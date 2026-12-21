@@ -1,8 +1,0 @@
-{
-    "require": {
-        "rector/rector": "^2.6.7"
-    },
-    "config": {
-        "platform-check": false
-    }
-}

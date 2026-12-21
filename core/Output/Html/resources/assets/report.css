@@ -897,7 +897,7 @@ details.fold > summary:hover { color: var(--ink); }
 .log .from { color: var(--muted); }
 .log .from a { color: var(--muted); }
 
-/* A streaming channel (stdout/stderr) is one row of reassembled output, not a row per chunk. */
+/* A stream (messages with the `s` flag, stdout among them) is one row of reassembled output, not a row per chunk. */
 .log .line.stream .stream-body { white-space: normal; }
 .stream-block {
     display: block;
