@@ -29,23 +29,40 @@ Provides Testo's assertion machinery: a fluent assertion facade, expectation lif
 
 ### Custom assertions
 
-Domain-specific checks can use the public `Testo\Assert` facade without importing internal state:
+Domain-specific checks use the public `Testo\Assert\CustomAssertion` authoring API without importing internal state. Mark the helper with `#[AssertMethod]` so failure traces are trimmed to the helper's frame.
 
 ```php
-use Testo\Assert;
+use Testo\Assert\CustomAssertion;
 use Testo\Assert\State\Assertion\AssertionException;
+use Testo\Common\Attribute\AssertMethod;
 
-Assert::success($actual, 'satisfies the domain rule', 'optional context');
-Assert::failure(new AssertionException(
-    value: (string) $actual,
-    assertion: 'satisfies the domain rule',
+#[AssertMethod]
+public function assertResponseMatchesSchema(Response $response): void
+{
+    // ... run the domain validation ...
+    CustomAssertion::success($response, 'matches OpenAPI schema', 'optional context');
+}
+
+// On failure, pass the record fields...
+CustomAssertion::fail(
+    $response,
+    'matches OpenAPI schema',
+    'the rule was violated',
+    'optional context',
+    'optional details',
+);
+
+// ...or a prebuilt AssertionException / ComparisonFailure / custom AssertionException subclass.
+CustomAssertion::failure(new AssertionException(
+    value: (string) $response->getStatusCode(),
+    assertion: 'matches OpenAPI schema',
     context: '',
     reason: 'the rule was violated',
     details: '',
 ));
 ```
 
-`success()` requires a non-empty description. `failure()` accepts only the public `AssertionException` contract (including `ComparisonFailure`), records it, and throws without returning; arbitrary throwables are unsupported. Empty descriptions are rejected before history changes. A caught failure remains in history and may leave the test passed, while matching `Expect::exception()` uses normal expectation handling. `Assert::fail()` retains its existing semantics.
+`success()` and `fail()` require a non-empty description; `fail()` stringifies the actual value and builds a canonical `AssertionException`. `failure()` accepts only the public `AssertionException` contract (including `ComparisonFailure` and custom subclasses), records it, and throws without returning; arbitrary throwables are unsupported. Empty descriptions are rejected before history changes. A caught failure remains in history and may leave the test passed, while matching `Expect::exception()` uses normal expectation handling. `Assert::fail()` retains its existing semantics.
 
 ## Install
 

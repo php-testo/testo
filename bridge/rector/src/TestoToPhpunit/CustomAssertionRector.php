@@ -11,7 +11,10 @@ use Symplify\RuleDocGenerator\ValueObject\RuleDefinition;
 /**
  * STUB — not implemented, not registered in the set.
  *
- * Testo custom assertion records have no faithful PHPUnit/Pest equivalent.
+ * Testo custom assertion records (`CustomAssertion::success()` / `fail()` / `failure()`) have no
+ * faithful PHPUnit/Pest equivalent.
+ *
+ * @api
  */
 final class CustomAssertionRector extends AbstractRector
 {

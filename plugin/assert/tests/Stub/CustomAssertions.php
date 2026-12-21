@@ -4,10 +4,11 @@ declare(strict_types=1);
 
 namespace Tests\Assert\Stub;
 
-use Testo\Assert;
-use Testo\Expect;
+use Testo\Assert\CustomAssertion;
 use Testo\Assert\State\Assertion\AssertionException;
 use Testo\Assert\State\Assertion\ComparisonFailure;
+use Testo\Assert;
+use Testo\Expect;
 use Testo\Test;
 
 final class EmptyAssertionDescription extends AssertionException
@@ -19,27 +20,36 @@ final class EmptyAssertionDescription extends AssertionException
     }
 }
 
+/**
+ * Custom domain-specific assertion failure: a user-defined subclass of the canonical record.
+ */
+final class DomainFailure extends AssertionException
+{
+}
+
 final class CustomAssertions
 {
     public static ?AssertionException $caughtFailure = null;
+    public static ?AssertionException $caughtFailFailure = null;
+
     #[Test]
     public function success(): void
     {
-        Assert::success(['ok' => true], 'is valid', 'domain check');
+        CustomAssertion::success(['ok' => true], 'is valid', 'domain check');
     }
 
     #[Test]
     public function mixedHistory(): void
     {
         Assert::same(1, 1);
-        Assert::success('value', 'is custom');
+        CustomAssertion::success('value', 'is custom');
         Assert::true(true);
     }
 
     #[Test]
     public function uncaughtFailure(): never
     {
-        Assert::failure(new AssertionException('value', 'is valid', 'domain check', 'invalid', 'details'));
+        CustomAssertion::failure(new AssertionException('value', 'is valid', 'domain check', 'invalid', 'details'));
     }
 
     #[Test]
@@ -47,7 +57,7 @@ final class CustomAssertions
     {
         $failure = new AssertionException('value', 'is valid', 'domain check', 'invalid', 'details');
         try {
-            Assert::failure($failure);
+            CustomAssertion::failure($failure);
         } catch (AssertionException $actual) {
             self::$caughtFailure = $actual;
             if ($actual !== $failure) {
@@ -57,10 +67,35 @@ final class CustomAssertions
     }
 
     #[Test]
+    public function uncaughtDomainFailure(): never
+    {
+        CustomAssertion::failure(new DomainFailure(
+            'value',
+            'satisfies the domain rule',
+            'domain check',
+            'domain rule violated',
+            'details',
+        ));
+    }
+
+    #[Test]
+    public function expectedDomainFailure(): never
+    {
+        Expect::exception(DomainFailure::class);
+        CustomAssertion::failure(new DomainFailure(
+            'value',
+            'satisfies the domain rule',
+            'domain check',
+            'domain rule violated',
+            'details',
+        ));
+    }
+
+    #[Test]
     public function expectedComparisonFailure(): never
     {
         Expect::exception(AssertionException::class);
-        Assert::failure(new ComparisonFailure(
+        CustomAssertion::failure(new ComparisonFailure(
             expected: 'expected',
             actual: 'actual',
             value: 'actual',
@@ -72,10 +107,40 @@ final class CustomAssertions
     }
 
     #[Test]
+    public function uncaughtFailFailure(): never
+    {
+        CustomAssertion::fail(['ok' => false], 'is valid', 'invalid', 'domain check', 'details');
+    }
+
+    #[Test]
+    public function caughtFailFailure(): void
+    {
+        try {
+            CustomAssertion::fail(['ok' => false], 'is valid', 'invalid', 'domain check', 'details');
+        } catch (AssertionException $actual) {
+            self::$caughtFailFailure = $actual;
+        }
+    }
+
+    #[Test]
+    public function expectedFailFailure(): never
+    {
+        Expect::exception(AssertionException::class);
+        CustomAssertion::fail(['ok' => false], 'is valid', 'invalid', 'domain check', 'details');
+    }
+
+    #[Test]
     public function emptySuccessDescriptionIsRejected(): never
     {
         Expect::exception(\InvalidArgumentException::class);
-        Assert::success(1, '');
+        CustomAssertion::success(1, '');
+    }
+
+    #[Test]
+    public function emptyFailDescriptionIsRejected(): never
+    {
+        Expect::exception(\InvalidArgumentException::class);
+        CustomAssertion::fail(1, '', 'reason', 'context', 'details');
     }
 
     #[Test]
@@ -91,19 +156,25 @@ final class CustomAssertions
         /** @var mixed $failure */
         $failure = new \RuntimeException('unsupported');
         Expect::exception(\TypeError::class);
-        Assert::failure($failure);
+        CustomAssertion::failure($failure);
     }
 
     #[Test]
     public function emptyCustomAssertionDescriptionIsRejected(): never
     {
         Expect::exception(\InvalidArgumentException::class);
-        Assert::failure(new EmptyAssertionDescription('value', 'valid', '', 'reason', ''));
+        CustomAssertion::failure(new EmptyAssertionDescription('value', 'valid', '', 'reason', ''));
     }
 
     #[Test]
     public function validSuccessAfterValidation(): void
     {
-        Assert::success(1, 'after validation');
+        try {
+            CustomAssertion::success(1, '');
+        } catch (\InvalidArgumentException) {
+            // Rejected input must not poison the active state for the next valid call.
+        }
+
+        CustomAssertion::success(1, 'after validation');
     }
 }
