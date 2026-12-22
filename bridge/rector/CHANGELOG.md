@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.8](https://github.com/php-testo/testo/compare/bridge-rector-0.3.7...bridge-rector-0.3.8) (2026-12-20)
+
+
+### Bug Fixes
+
+* **rector:** convert a skip thrown from a static method to self::markTestSkipped() ([4a80f87](https://github.com/php-testo/testo/commit/4a80f870348800ffe81b6655b4ff42d31cee5e1f))
+
 ## [0.3.7](https://github.com/php-testo/testo/compare/bridge-rector-0.3.6...bridge-rector-0.3.7) (2026-11-23)
 
 

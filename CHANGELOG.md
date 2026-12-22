@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.10.63](https://github.com/php-testo/testo/compare/0.10.62...0.10.63) (2026-12-20)
+
+
+### Features
+
+* **codecov:** add a turbocov coverage driver ([706dc0c](https://github.com/php-testo/testo/commit/706dc0c28a044cad11dc654c9972dafab3ff9eda)), refs [#442](https://github.com/php-testo/testo/issues/442)
+* **codecov:** collect branch coverage with turbocov ([9004ab9](https://github.com/php-testo/testo/commit/9004ab966bc684d388093fa4c3e084f3f6ce0569))
+* **messenger:** support per-message channel flags in core and terminal output ([0ab0415](https://github.com/php-testo/testo/commit/0ab0415d9b0c7eb67373da16a0799aabf47ecc4b))
+* **repeat:** write the status line as a stream, so it is never split into lines ([0ab0415](https://github.com/php-testo/testo/commit/0ab0415d9b0c7eb67373da16a0799aabf47ecc4b)), refs [#458](https://github.com/php-testo/testo/issues/458)
+* **report:** apply channel flags in the HTML report ([71c5144](https://github.com/php-testo/testo/commit/71c514459ef33281fdac65ffe2423e9b11829a15)), refs [#458](https://github.com/php-testo/testo/issues/458)
+* **report:** apply channel flags in the JSON report ([aa02dd3](https://github.com/php-testo/testo/commit/aa02dd374c0a2714fe27625aaf0ae379f0412835)), refs [#458](https://github.com/php-testo/testo/issues/458)
+
 ## [0.10.62](https://github.com/php-testo/testo/compare/0.10.61...0.10.62) (2026-11-25)
 
 
