@@ -59,6 +59,8 @@ Hard rules:
 Use the `Testo\Assert` facade for in-test checks. Order is **actual, expected** for `same`/`equals`.
 
 ```php
+use Testo\Assert;
+
 Assert::same($user->id, 42);
 Assert::notSame($a, $b);
 Assert::equals($result, '1');         // loose ==
@@ -73,6 +75,23 @@ Assert::count($collection, 3);
 Assert::instanceOf($object, MyClass::class);
 Assert::fail('explicit failure');
 ```
+
+For custom assertions, use the `Testo\Assert\CustomAssertion` authoring API from a helper marked `#[AssertMethod]`; do not add custom-recording methods to `Assert`:
+
+```php
+use Testo\Assert\CustomAssertion;
+use Testo\Assert\State\Assertion\AssertionException;
+use Testo\Common\Attribute\AssertMethod;
+
+#[AssertMethod]
+public function assertDomainRule(Order $order): void
+{
+    // ... run the domain check ...
+    CustomAssertion::success($order, 'satisfies the domain rule', 'optional context');
+}
+```
+
+On failure, either pass the record fields to `CustomAssertion::fail($actual, $assertion, $reason, $context = '', $details = '')`, or pass a prebuilt `AssertionException` (including `ComparisonFailure` or a custom `AssertionException` subclass) to `CustomAssertion::failure($failure)`. Only the public `AssertionException` contract is supported; arbitrary `Throwable` is not accepted. Both failure methods record and throw (`never`), so catching one can leave a passed test with a failed history record while matching `Expect::exception()` follows ordinary expectation handling. Descriptions must be non-empty, and no internal state class is needed. Outside an active Testo test, custom success is a no-op and custom failure still throws. `Assert::fail()` remains the explicit test-failure call.
 
 Typed chains (use when you want a fluent series of checks on one value):
 

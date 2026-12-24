@@ -27,6 +27,43 @@
 
 Provides Testo's assertion machinery: a fluent assertion facade, expectation lifecycle, and exception-matching helpers. Tests can describe what they expect to happen and the plugin reports the comparison result through Testo's regular pipeline.
 
+### Custom assertions
+
+Domain-specific checks use the public `Testo\Assert\CustomAssertion` authoring API without importing internal state. Mark the helper with `#[AssertMethod]` so failure traces are trimmed to the helper's frame.
+
+```php
+use Testo\Assert\CustomAssertion;
+use Testo\Assert\State\Assertion\AssertionException;
+use Testo\Common\Attribute\AssertMethod;
+
+#[AssertMethod]
+public function assertResponseMatchesSchema(Response $response): void
+{
+    // ... run the domain validation ...
+    CustomAssertion::success($response, 'matches OpenAPI schema', 'optional context');
+}
+
+// On failure, pass the record fields...
+CustomAssertion::fail(
+    $response,
+    'matches OpenAPI schema',
+    'the rule was violated',
+    'optional context',
+    'optional details',
+);
+
+// ...or a prebuilt AssertionException / ComparisonFailure / custom AssertionException subclass.
+CustomAssertion::failure(new AssertionException(
+    value: (string) $response->getStatusCode(),
+    assertion: 'matches OpenAPI schema',
+    context: '',
+    reason: 'the rule was violated',
+    details: '',
+));
+```
+
+`success()` and `fail()` require a non-empty description; `fail()` stringifies the actual value and builds a canonical `AssertionException`. `failure()` accepts only the public `AssertionException` contract (including `ComparisonFailure` and custom subclasses), records it, and throws without returning; arbitrary throwables are unsupported. Empty descriptions are rejected before history changes. A caught failure remains in history and may leave the test passed, while matching `Expect::exception()` uses normal expectation handling. `Assert::fail()` retains its existing semantics.
+
 ## Install
 
 ```bash

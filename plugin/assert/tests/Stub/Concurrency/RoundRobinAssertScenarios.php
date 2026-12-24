@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Tests\Assert\Stub\Concurrency;
 
 use Testo\Assert;
+use Testo\Assert\CustomAssertion;
 use Testo\Fiber\RunInFiber;
 use Testo\Fiber\Schedule;
 use Testo\Test;
@@ -34,6 +35,14 @@ final class RoundRobinAssertScenarios
     public function recordsFiveAssertions(): void
     {
         self::assertAcrossSuspends(5);
+    }
+
+    public function recordsCustomAssertionsAcrossSuspends(): void
+    {
+        for ($i = 1; $i <= 3; $i++) {
+            CustomAssertion::success($i, 'is custom assertion');
+            \Fiber::suspend();
+        }
     }
 
     /**
