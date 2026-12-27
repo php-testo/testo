@@ -94,6 +94,12 @@ vendor/bin/testo --json --type=!bench                             # types: test,
 - `--filter` accepts `Class::method`, a FQN (class or function), a data-set FQN
   (`Class::method:0:2`, as a `failures[].test` reports it), or a bare fragment (method name,
   function name, or short class name).
+- `--filter-file=<file>` runs the tests listed in the file, one address per line: the TeamCity
+  `locationHint` pastes in as is (`php_qn://<file>::\Ns\Class::method:0:2`), the file part and
+  data set are optional (`\Ns\Class::method`, `\Ns\function`, `\Ns\Class` for a whole case), and
+  `file://<file>` takes a whole file. Names compare as exact FQNs. Use it instead of many `--filter`
+  values when the command line would get too long; it joins `--filter` by OR and narrows with the
+  other filters.
 - `--group` matches `#[Group('name')]`; `--type` matches how the test is declared —
   `test` (`#[Test]`), `inline` (`#[TestInline]`), `bench`, `profile`. For both, values
   OR together and a `!`-prefixed value excludes; exclusion wins over inclusion.

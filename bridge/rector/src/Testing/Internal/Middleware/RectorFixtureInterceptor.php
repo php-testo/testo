@@ -71,10 +71,7 @@ final readonly class RectorFixtureInterceptor implements TestRunInterceptor
                 $num = -1;
                 foreach ($fixtures as $label => $path) {
                     ++$num;
-                    if ($dataPointer !== null && (
-                        ($dataPointer->provider !== 0)
-                        || ($dataPointer->dataset !== null && $dataPointer->dataset !== $num)
-                    )) {
+                    if ($dataPointer !== null && !$dataPointer->includes(0, $num)) {
                         continue;
                     }
 

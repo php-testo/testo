@@ -85,6 +85,23 @@ final readonly class Filter
     public array $excludeGroups;
 
     /**
+     * Exact addresses of tests to run, one test, case or file each. Combine with {@see $names} by OR:
+     * a test runs when either selects it.
+     *
+     * Formats, the file part optional (`php_qn://` and `file://` are what TeamCity puts in
+     * `locationHint`, so its addresses paste in as is):
+     * - `[php_qn://]<file>::\Namespace\ClassName::methodName[:provider[:dataset]]`
+     * - `[php_qn://]<file>::\Namespace\ClassName` or `\Namespace\functionName`
+     * - `file://<file>` — every test of the file
+     *
+     * Names compare as whole FQNs, unlike {@see $names}. Without a file, an address matches its
+     * FQN in any file.
+     *
+     * @var list<non-empty-string>
+     */
+    public array $addresses;
+
+    /**
      * @param list<non-empty-string> $suites Test suite names to filter by
      * @param list<non-empty-string> $names Class, method, or function names to filter by
      * @param list<Path|string> $paths File or directory paths to filter by
@@ -92,6 +109,7 @@ final readonly class Filter
      * @param list<non-empty-string> $notType Test case types to exclude (takes precedence)
      * @param list<non-empty-string> $groups Group names to include (OR logic)
      * @param list<non-empty-string> $excludeGroups Group names to exclude (takes precedence)
+     * @param list<non-empty-string> $addresses Exact test addresses, e.g. from `--filter-file`
      */
     public function __construct(
         array $suites = [],
@@ -101,6 +119,7 @@ final readonly class Filter
         array $notType = [],
         array $groups = [],
         array $excludeGroups = [],
+        array $addresses = [],
     ) {
         $this->suites = $suites;
         $this->names = $names;
@@ -109,6 +128,7 @@ final readonly class Filter
         $this->notType = $notType;
         $this->groups = $groups;
         $this->excludeGroups = $excludeGroups;
+        $this->addresses = $addresses;
     }
 
     /**
@@ -121,6 +141,7 @@ final readonly class Filter
      * @param list<non-empty-string>|null $notType New exclude types, or null to keep existing
      * @param list<non-empty-string>|null $groups New include groups, or null to keep existing
      * @param list<non-empty-string>|null $excludeGroups New exclude groups, or null to keep existing
+     * @param list<non-empty-string>|null $addresses New test addresses, or null to keep existing
      *
      * @return self New Filter instance with updated properties
      */
@@ -132,6 +153,7 @@ final readonly class Filter
         ?array $notType = null,
         ?array $groups = null,
         ?array $excludeGroups = null,
+        ?array $addresses = null,
     ): self {
         return new self(
             suites: $testSuites ?? $this->suites,
@@ -141,6 +163,7 @@ final readonly class Filter
             notType: $notType ?? $this->notType,
             groups: $groups ?? $this->groups,
             excludeGroups: $excludeGroups ?? $this->excludeGroups,
+            addresses: $addresses ?? $this->addresses,
         );
     }
 }

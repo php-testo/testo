@@ -111,6 +111,14 @@ final class Run extends Base
             'Filter methods or functions to be run',
         );
         $this->addOption(
+            'filter-file',
+            null,
+            InputOption::VALUE_REQUIRED,
+            'Run only the tests listed in the file, one address per line as TeamCity reports it in '
+            . 'locationHint (<file>::\Ns\Class::method:0:1), the file part optional. '
+            . 'Combines with --filter by OR.',
+        );
+        $this->addOption(
             'path',
             null,
             InputOption::VALUE_OPTIONAL | InputOption::VALUE_IS_ARRAY,

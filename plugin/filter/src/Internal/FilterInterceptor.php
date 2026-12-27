@@ -45,6 +45,9 @@ use Testo\Tokenizer\Reflection\TokenizedFile;
  *   - If any methods/functions match: case passes with only matched tests
  *   - If no methods/functions match: case is skipped entirely
  *
+ * Exact addresses ({@see Filter::$addresses}) select tests by OR with the name patterns. A test
+ * selected several times runs every data set any of the selections names.
+ *
  * @internal
  * @psalm-internal Testo\Filter
  */
@@ -54,8 +57,13 @@ final class FilterInterceptor implements FileLocatorInterceptor, CaseLocatorInte
     /** @var bool True if filtering is disabled entirely (no name and no group filters provided) */
     private readonly bool $skip;
 
-    /** @var bool True if no name filters were provided (group filters may still apply) */
+    /** @var bool True if neither name filters nor addresses were provided (group filters may still apply) */
     private readonly bool $nameSkip;
+
+    /** @var bool True if name patterns were provided, apart from addresses */
+    private readonly bool $hasNames;
+
+    private readonly AddressTree $addresses;
 
     /** @var bool True if no group filters were provided */
     private readonly bool $groupSkip;
@@ -138,7 +146,9 @@ final class FilterInterceptor implements FileLocatorInterceptor, CaseLocatorInte
             }
         }
 
-        $this->nameSkip = $fqn === [] && $method === [] && $fragment === [];
+        $this->addresses = new AddressTree($filter->addresses);
+        $this->hasNames = $fqn !== [] || $method !== [] || $fragment !== [];
+        $this->nameSkip = !$this->hasNames && $this->addresses->isEmpty();
         $this->groupSkip = $filter->groups === [] && $filter->excludeGroups === [];
         $this->skip = $this->nameSkip && $this->groupSkip;
         $this->fqn = $fqn;
@@ -167,7 +177,8 @@ final class FilterInterceptor implements FileLocatorInterceptor, CaseLocatorInte
         # so when there are no name filters we cannot pre-filter files here.
         return match (true) {
             $this->nameSkip,
-            $this->matchFile($file) => $next($file),
+            $this->addresses->matchesFile($file),
+            $this->hasNames && $this->matchFile($file) => $next($file),
             default => false,
         };
     }
@@ -354,7 +365,19 @@ final class FilterInterceptor implements FileLocatorInterceptor, CaseLocatorInte
     }
 
     /**
-     * Name pass: select the tests of a case that match the configured name filters.
+     * Add a test to the selection, joining its data sets with those already selected.
+     *
+     * @param array<array-key, DataPointer|null> $selected
+     */
+    private static function pick(array &$selected, int|string $name, ?DataPointer $pointer): void
+    {
+        $selected[$name] = \array_key_exists($name, $selected)
+            ? AddressTree::merge($selected[$name], $pointer)
+            : $pointer;
+    }
+
+    /**
+     * Name pass: select the tests of a case that match the configured name filters or addresses.
      *
      * Also records {@see DataPointer}s for matched tests so Stage 3 can inject them.
      *
@@ -367,15 +390,40 @@ final class FilterInterceptor implements FileLocatorInterceptor, CaseLocatorInte
             return $case->tests->getTests();
         }
 
+        $selected = $this->hasNames ? $this->matchNames($case) : [];
+        foreach ($this->addresses->select($case) as $name => $pointer) {
+            self::pick($selected, $name, $pointer);
+        }
+
+        $tests = $case->tests->getTests();
         $methods = [];
+        foreach ($selected as $name => $pointer) {
+            $methods[$name] = $tests[$name];
+            $this->pointers[$tests[$name]->reflection] = $pointer;
+        }
+
+        return $methods;
+    }
+
+    /**
+     * Tests of the case matching the name patterns, each with the data sets selected of it.
+     *
+     * @return array<array-key, DataPointer|null>
+     */
+    private function matchNames(CaseDefinition $case): array
+    {
+        $selected = [];
+        $tests = $case->tests->getTests();
 
         if ($case->reflection !== null) {
             $className = $case->reflection->getName();
 
             # Match class name: the whole case is eligible.
-            foreach ([...$this->fqn, ...$this->fragment] as [$name, $_]) {
+            foreach ([...$this->fqn, ...$this->fragment] as [$name, $pointer]) {
                 if (self::has($name, $className)) {
-                    return $case->tests->getTests();
+                    foreach ($tests as $test => $_) {
+                        self::pick($selected, $test, $pointer);
+                    }
                 }
             }
 
@@ -385,27 +433,24 @@ final class FilterInterceptor implements FileLocatorInterceptor, CaseLocatorInte
                     continue;
                 }
 
-                foreach ($case->tests->getTests() as $name => $test) {
-                    if ($filterMethod === $test->reflection->getShortName()) {
-                        $methods[$name] = $test;
-                        $this->pointers[$test->reflection] = $pointer;
-                    }
+                foreach ($tests as $name => $test) {
+                    $filterMethod === $test->reflection->getShortName()
+                        and self::pick($selected, $name, $pointer);
                 }
             }
         }
 
         # Match by function name (or FQN).
-        foreach ($case->tests->getTests() as $name => $test) {
+        foreach ($tests as $name => $test) {
             foreach ([...$this->fqn, ...$this->fragment] as [$f, $pointer]) {
                 if (self::has($f, $test->reflection->getName())) {
-                    $methods[$name] = $test;
-                    $this->pointers[$test->reflection] = $pointer;
+                    self::pick($selected, $name, $pointer);
                     continue 2;
                 }
             }
         }
 
-        return $methods;
+        return $selected;
     }
 
     /**

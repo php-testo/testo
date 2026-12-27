@@ -28,6 +28,8 @@ use Tests\Filter\Unit\Fixture\GroupedTestClass;
  * Verifies that the `name:provider:dataset` filter syntax is parsed and threaded through
  * {@see FilterInterceptor}: Stage 2 records a {@see DataPointer} for the matched test, and
  * Stage 3 ({@see FilterInterceptor::runTest()}) injects it into the {@see TestInfo} attributes.
+ *
+ * The first test of the fixture is {@see GroupedTestClass::dbTest()}.
  */
 #[Test]
 #[Covers(FilterInterceptor::class)]
@@ -57,11 +59,50 @@ final class DataPointerTest
         Assert::null($this->runMatched('dbTest'));
     }
 
+    public function dataSetsOfOneTestFromSeveralFiltersJoin(): void
+    {
+        $pointer = $this->runMatched(new Filter(names: ['dbTest:0:1', 'GroupedTestClass::dbTest:0:3']));
+
+        Assert::instanceOf($pointer, DataPointer::class);
+        Assert::true($pointer->includes(0, 1));
+        Assert::true($pointer->includes(0, 3));
+        Assert::false($pointer->includes(0, 2));
+    }
+
+    public function pointerOnTheClassReachesItsTests(): void
+    {
+        $pointer = $this->runMatched('GroupedTestClass:1');
+
+        Assert::instanceOf($pointer, DataPointer::class);
+        Assert::true($pointer->includes(1, 0));
+        Assert::false($pointer->includesProvider(0));
+    }
+
+    public function filterAndAddressJoinTheirDataSets(): void
+    {
+        $pointer = $this->runMatched(new Filter(
+            names: ['dbTest:0:1'],
+            addresses: ['\Tests\Filter\Unit\Fixture\GroupedTestClass::dbTest:2:0'],
+        ));
+
+        Assert::instanceOf($pointer, DataPointer::class);
+        Assert::true($pointer->includes(0, 1));
+        Assert::true($pointer->includes(2, 0));
+    }
+
+    public function wholeTestFromOneFilterWinsOverADataSetFromAnother(): void
+    {
+        Assert::null($this->runMatched(new Filter(
+            names: ['GroupedTestClass'],
+            addresses: ['\Tests\Filter\Unit\Fixture\GroupedTestClass::dbTest:2:0'],
+        )));
+    }
+
     /**
      * Run Stage 2 (locator) to record pointers, then Stage 3 (runTest) for the matched test,
      * returning the {@see DataPointer} injected into the resulting {@see TestInfo}, if any.
      */
-    private function runMatched(string $filterName): ?DataPointer
+    private function runMatched(string|Filter $filter): ?DataPointer
     {
         $path = (new \ReflectionClass(GroupedTestClass::class))->getFileName();
         $file = new TokenizedFile(file: new \SplFileInfo($path), path: $path);
@@ -74,7 +115,7 @@ final class DataPointerTest
         (new TestoAttributesLocatorInterceptor())
             ->locateTestCases($definition, static fn(FileDefinitions $f): CaseDefinitions => $f->cases);
 
-        $interceptor = new FilterInterceptor(new Filter(names: [$filterName]));
+        $interceptor = new FilterInterceptor(\is_string($filter) ? new Filter(names: [$filter]) : $filter);
 
         # Stage 2: records the reflection -> DataPointer mapping.
         $cases = $interceptor->locateTestCases($definition, static fn(FileDefinitions $f): CaseDefinitions => $f->cases);

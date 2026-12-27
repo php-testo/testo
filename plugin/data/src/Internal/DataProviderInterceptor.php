@@ -66,7 +66,7 @@ final readonly class DataProviderInterceptor implements TestRunInterceptor
             $dataPointer = $info->getAttribute(DataPointer::class);
 
             foreach ($attributes as $pNum => $attribute) {
-                if ($dataPointer !== null && $dataPointer->provider !== $pNum) {
+                if ($dataPointer !== null && !$dataPointer->includesProvider($pNum)) {
                     continue;
                 }
 
@@ -78,7 +78,7 @@ final readonly class DataProviderInterceptor implements TestRunInterceptor
                 $num = -1;
                 foreach ($datasets as $k => $dataset) {
                     ++$num;
-                    if ($dataPointer !== null && $dataPointer->dataset !== null && $dataPointer->dataset !== $num) {
+                    if ($dataPointer !== null && !$dataPointer->includes($pNum, $num)) {
                         continue;
                     }
 

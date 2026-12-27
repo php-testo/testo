@@ -23,6 +23,12 @@ final class FilterInput
     /**
      * @var non-empty-string[]
      */
+    #[InputOption('filter-file')]
+    public ?string $filterFile = null;
+
+    /**
+     * @var non-empty-string[]
+     */
     #[InputOption('path')]
     public array $path = [];
 

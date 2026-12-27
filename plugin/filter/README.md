@@ -25,7 +25,7 @@
 
 ## About
 
-Selects which tests run on a given invocation by name patterns, paths, suites, types, dataset pointers, and groups. Powers Testo's `--filter`, `--path`, `--suite`, `--type`, and `--group` CLI flags.
+Selects which tests run on a given invocation by name patterns, test lists, paths, suites, types, dataset pointers, and groups. Powers Testo's `--filter`, `--filter-file`, `--path`, `--suite`, `--type`, and `--group` CLI flags.
 
 ## Groups
 
@@ -63,6 +63,32 @@ its own method (and any overridden parent method), the test class, its parent cl
 
 Exclusion (`!`) takes precedence over inclusion. Group filters combine with name/path/suite/type
 filters using AND logic.
+
+## Test lists
+
+`--filter-file` takes a file listing the tests to run, one address per line. A long list does not
+fit the command line as `--filter` values (on Windows it is capped at about 32 thousand characters),
+and a file has no such limit.
+
+```text
+php_qn:///app/tests/OrderTest.php::\App\Tests\OrderTest::createsOrder
+/app/tests/OrderTest.php::\App\Tests\OrderTest::importsLargeDataset:0:2
+\App\Tests\InvoiceTest::paysInvoice
+\App\Tests\RefundTest
+file:///app/tests/functions.php
+```
+
+The `php_qn://` form is the TeamCity `locationHint`, so addresses copied from a report paste in as
+is. The file part is optional: without it an address matches in any file. A class address selects
+its whole case, `file://` a whole file, and `:provider:dataset` one data set; several data sets of
+one test add up. Names compare as exact FQNs, unlike the fragments `--filter` accepts.
+
+The list joins `--filter` by OR and narrows with the other filters by AND. When every address names
+a file and no `--filter` is given, only those files are scanned.
+
+```bash
+./vendor/bin/testo run --filter-file=failed.txt
+```
 
 ## Install
 
