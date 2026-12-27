@@ -1,0 +1,3 @@
+\Tests\Filter\Unit\Fixture\GroupedTestClass::slowTest
+
+Tests\Filter\Unit\Fixture\OtherGroupedTestClass::apiTest

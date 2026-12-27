@@ -37,8 +37,31 @@ final readonly class FilterPlugin implements PluginConfigurator
                 notType: $notTypes,
                 groups: $groups,
                 excludeGroups: $excludeGroups,
+                addresses: $scope->filterFile === null ? [] : self::readAddresses($scope->filterFile),
             );
         });
+    }
+
+    /**
+     * Test addresses listed in a file, one per line; blank lines are skipped.
+     *
+     * @param string $file Path relative to the working directory, or absolute.
+     * @return list<non-empty-string>
+     *
+     * @throws \RuntimeException When the file cannot be read.
+     */
+    private static function readAddresses(string $file): array
+    {
+        $lines = \is_file($file) ? \file($file, \FILE_IGNORE_NEW_LINES) : false;
+        $lines === false and throw new \RuntimeException("Cannot read the filter file `{$file}`.");
+
+        $addresses = [];
+        foreach ($lines as $line) {
+            $line = \trim($line);
+            $line === '' or $addresses[] = $line;
+        }
+
+        return $addresses;
     }
 
     /**

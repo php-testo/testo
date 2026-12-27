@@ -116,6 +116,54 @@ final class SuiteFilterInterceptorTest
     /**
      * @return list<SuiteConfig>
      */
+    public function narrowsSuitesToTheFilesOfTestAddresses(): void
+    {
+        $alphaFile = self::ROOT . '/Alpha/AlphaTest.php';
+        $config = self::config(['alpha' => self::ROOT . '/Alpha', 'beta' => self::ROOT . '/Beta']);
+
+        $suites = self::locate(new Filter(addresses: ["php_qn://{$alphaFile}::\\Ns\\AlphaTest::foo"]), $config);
+
+        Assert::same(self::names($suites), ['alpha']);
+        Assert::same(self::includes($suites[0]), [self::absolute($alphaFile)]);
+    }
+
+    public function narrowsByPathAndAddressFilesTogether(): void
+    {
+        $config = self::config(['all' => self::ROOT]);
+
+        $suites = self::locate(new Filter(
+            paths: [self::ROOT . '/Beta'],
+            addresses: ['file://' . self::ROOT . '/Alpha/AlphaTest.php'],
+        ), $config);
+
+        Assert::same($suites, []);
+    }
+
+    public function addressWithoutFileLeavesSuitesWhole(): void
+    {
+        $alphaFile = self::ROOT . '/Alpha/AlphaTest.php';
+        $config = self::config(['alpha' => self::ROOT . '/Alpha', 'beta' => self::ROOT . '/Beta']);
+
+        $suites = self::locate(new Filter(addresses: ["{$alphaFile}::\\Ns\\AlphaTest", '\Ns\BetaTest']), $config);
+
+        Assert::same($suites, $config->suites);
+    }
+
+    /**
+     * A name pattern joins the addresses by OR and may match a test outside their files.
+     */
+    public function namePatternLeavesSuitesWhole(): void
+    {
+        $config = self::config(['alpha' => self::ROOT . '/Alpha', 'beta' => self::ROOT . '/Beta']);
+
+        $suites = self::locate(new Filter(
+            names: ['BetaTest'],
+            addresses: ['file://' . self::ROOT . '/Alpha/AlphaTest.php'],
+        ), $config);
+
+        Assert::same($suites, $config->suites);
+    }
+
     private static function locate(Filter $filter, ApplicationConfig $config): array
     {
         return (new SuiteFilterInterceptor($filter))->locateTestSuites(

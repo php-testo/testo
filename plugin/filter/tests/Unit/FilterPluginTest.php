@@ -7,6 +7,7 @@ namespace Tests\Filter\Unit;
 use Internal\Container\ObjectContainer;
 use Testo\Assert;
 use Testo\Codecov\Covers;
+use Testo\Expect;
 use Testo\Filter;
 use Testo\Filter\FilterPlugin;
 use Testo\Filter\Internal\FilterInput;
@@ -134,6 +135,45 @@ final class FilterPluginTest
 
         Assert::same($filter->type, []);
         Assert::same($filter->notType, []);
+    }
+
+    public function readsAddressesFromTheFilterFileSkippingBlankLines(): void
+    {
+        $file = \tempnam(\sys_get_temp_dir(), 'testo-filter-');
+        \file_put_contents($file, "  \\Ns\\FooTest::bar:0:1  \r\n\r\n   \nfile:///tmp/x.php\n");
+
+        try {
+            $filter = $this->buildFilterFromFile($file);
+        } finally {
+            \unlink($file);
+        }
+
+        Assert::same($filter->addresses, ['\Ns\FooTest::bar:0:1', 'file:///tmp/x.php']);
+    }
+
+    public function withoutFilterFileThereAreNoAddresses(): void
+    {
+        Assert::same($this->buildFilter([])->addresses, []);
+    }
+
+    public function missingFilterFileFails(): never
+    {
+        Expect::exception(\RuntimeException::class)->withMessageContaining('no-such-list.txt');
+
+        $this->buildFilterFromFile(__DIR__ . '/no-such-list.txt');
+    }
+
+    private function buildFilterFromFile(string $file): Filter
+    {
+        $container = new ObjectContainer();
+
+        $input = new FilterInput();
+        $input->filterFile = $file;
+        $container->set($input, FilterInput::class);
+
+        (new FilterPlugin())->configure($container);
+
+        return $container->get(Filter::class);
     }
 
     /**

@@ -62,10 +62,7 @@ final readonly class BenchInterceptor implements TestRunInterceptor
         $status = Status::Passed;
         foreach ($attributes as $index => $attr) {
             # Check Filters
-            if ($dataPointer !== null && (
-                $dataPointer->provider !== $index
-                || ($dataPointer->dataset !== null && $dataPointer->dataset !== 0)
-            )) {
+            if ($dataPointer !== null && !$dataPointer->includes($index, 0)) {
                 continue;
             }
 
